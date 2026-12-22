@@ -1,0 +1,59 @@
+services:
+  web:
+    build:
+      context: .
+      target: web
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  api:
+    build:
+      context: .
+      target: api
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      Database__UseInMemory: "false"
+      ConnectionStrings__MySql: "Server=db;Database=reuse_uitm;User ID=reuse_app;Password=${MYSQL_PASSWORD:?Set MYSQL_PASSWORD};SslMode=Required"
+      DataProtection__KeyDirectory: /app/session-keys
+      Admin__Email: ${ADMIN_EMAIL:-}
+      Admin__PasswordHash: ${ADMIN_PASSWORD_HASH:-}
+      Gemini__ApiKey: ${GEMINI_API_KEY:-}
+    volumes:
+      - listing-photos:/app/listing-photos
+      - session-keys:/app/session-keys
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: reuse_uitm
+      MYSQL_USER: reuse_app
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+volumes:
+  mysql-data:
+  listing-photos:
+  session-keys:
+  caddy-data:
+  caddy-config:

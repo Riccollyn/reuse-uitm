@@ -1,0 +1,35 @@
+@model ReUseUiTM.Api.Controllers.WorkspaceController.ListingForm
+@{
+    var item = Model.Listing;
+    ViewData["Title"] = item is null ? "Create Item" : "Edit listing";
+}
+<h1>@ViewData["Title"]</h1>
+<form asp-action="@(item is null ? "Publish" : "SaveListing")" asp-route-id="@item?.Id" method="post" enctype="multipart/form-data">
+    <label>Title <input name="Title" value="@item?.Title" required maxlength="150" /></label>
+    <label>Description <textarea name="Description" maxlength="2000">@item?.Description</textarea></label>
+    <label>Category <select name="Category">
+        @foreach (var category in new[] { "Textbooks", "Calculators", "Lab Equipment", "Academic Attire" })
+        { <option selected="@(item?.Category == category)">@category</option> }
+    </select></label>
+    <label>Condition <input name="Condition" value="@(item?.Condition ?? "Good condition")" required maxlength="80" /></label>
+    <label>Sharing type <select name="SharingType">
+        @foreach (var type in new[] { "Borrow", "Donate", "Exchange" })
+        { <option selected="@(item?.SharingType == type)">@type</option> }
+    </select></label>
+    <label>Campus <input name="Campus" value="@(item?.Campus ?? "Shah Alam")" required maxlength="100" /></label>
+    <label>Estimated value (RM) <input name="EstimatedValueRm" type="number" min="0" max="999999.99" step="0.01" value="@item?.EstimatedValueRm" /></label>
+    @if (item is null)
+    {
+        <label>Photo (JPEG, PNG or WebP, up to 5 MB) <input name="Photo" type="file" accept="image/jpeg,image/png,image/webp" required /></label>
+    }
+    <button>Save listing</button>
+</form>
+@if (item is not null)
+{
+    <form asp-action="ReplacePhoto" asp-route-id="@item.Id" method="post" enctype="multipart/form-data">
+        <label>Replacement photo <input name="Photo" type="file" accept="image/jpeg,image/png,image/webp" required /></label>
+        <button>Replace photo</button>
+    </form>
+    <form asp-action="Withdraw" asp-route-id="@item.Id" method="post"><button>Withdraw listing</button></form>
+    <a asp-controller="Catalogue" asp-action="Details" asp-route-id="@item.Id">View listing</a>
+}

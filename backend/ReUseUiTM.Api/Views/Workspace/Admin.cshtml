@@ -1,0 +1,64 @@
+@model ReUseUiTM.Api.Controllers.WorkspaceController.AdminPage
+@{
+    ViewData["Title"] = Model.Mode switch
+    {
+        "reports" => "Reported Listings",
+        "review" => "Report Review",
+        "users" => "User Management",
+        "audit" => "Audit Log",
+        _ => "Admin Dashboard"
+    };
+}
+<h1>@ViewData["Title"]</h1>
+@if (Model.Metrics is { } metrics)
+{
+    <section class="metrics" aria-label="Overview">
+        <div class="record"><p>Open reports</p><strong>@metrics.OpenReports</strong></div>
+        <div class="record"><p>Visible listings</p><strong>@metrics.CampusListings</strong></div>
+        <div class="record"><p>Accounts</p><strong>@metrics.StudentMembers</strong></div>
+    </section>
+}
+@foreach (var report in Model.Reports)
+{
+    <section class="record">
+        <h2>Report #@report.Id · Listing #@report.ListingId</h2>
+        <p>@report.Reason</p><p>@report.Status</p>
+        @if (report.ReviewedAtUtc is not null) { <p>Reviewed @report.ReviewedAtUtc UTC by @report.ReviewedBy</p> }
+        @if (Model.Mode == "reports")
+        {
+            <a asp-action="ReportDetails" asp-route-id="@report.Id">Review report</a>
+        }
+        @if ((Model.Mode == "reports" || Model.Mode == "review") && report.Status == "Open")
+        {
+            <a href="/items/@report.ListingId">View listing</a>
+            <form asp-action="ReviewReport" asp-route-id="@report.Id" method="post">
+                <button name="Status" value="Hidden">Hide listing</button>
+                <button name="Status" value="Dismissed">Dismiss report</button>
+            </form>
+        }
+    </section>
+}
+@foreach (var account in Model.Accounts)
+{
+    <section class="record">
+        <h2>@account.DisplayName</h2>
+        <p>@account.Email · @(account.IsSuspended ? "Suspended" : "Active")</p>
+        <form asp-action="ModerateAccount" asp-route-id="@account.Id" method="post">
+            <button name="Suspended" value="@(account.IsSuspended ? "false" : "true")">@(account.IsSuspended ? "Restore account" : "Suspend account")</button>
+        </form>
+    </section>
+}
+@foreach (var action in Model.AccountAudit)
+{
+    <section class="record">
+        <h2>@(action.Suspended ? "Account suspended" : "Account restored")</h2>
+        <p>Account @action.AccountId · Admin @action.AdminId · @action.CreatedAtUtc UTC</p>
+    </section>
+}
+@foreach (var action in Model.RequestAudit)
+{
+    <section class="record">
+        <h2>Request #@action.RequestId · @action.Status</h2>
+        <p>Actor @action.ActorId · @action.CreatedAtUtc UTC</p>
+    </section>
+}

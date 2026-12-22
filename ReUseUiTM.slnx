@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/backend/">
+    <Project Path="backend/ReUseUiTM.Api/ReUseUiTM.Api.csproj" />
+    <Project Path="backend/ReUseUiTM.Core/ReUseUiTM.Core.csproj" />
+    <Project Path="backend/ReUseUiTM.Infrastructure/ReUseUiTM.Infrastructure.csproj" />
+    <Project Path="backend/ReUseUiTM.Tests/ReUseUiTM.Tests.csproj" />
+  </Folder>
+</Solution>

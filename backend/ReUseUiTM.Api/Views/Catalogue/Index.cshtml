@@ -1,0 +1,99 @@
+@model CatalogueService.Results
+@{
+    ViewData["Title"] = "Item List";
+    var filters = Model.Filters;
+    var page = filters.Page ?? 1;
+    var pages = Math.Max(1, (int)Math.Ceiling((double)Model.Total / CatalogueService.PageSize));
+}
+<div class="catalogue-heading">
+    <h1>Item List</h1>
+    <p class="subtitle">Find useful academic essentials, right here on campus.</p>
+</div>
+<section class="hero">
+    <small>Better together. Better for the planet.</small>
+    <h2>Share, Borrow, Reuse</h2>
+    <p>A non-commercial student community supporting SDG 12.</p>
+</section>
+<form class="catalogue-filters" method="get" action="/items">
+    <label><span class="sr-only">Search listings</span><input name="search" value="@filters.Search" placeholder="Search textbooks, calculators..." maxlength="300" /></label>
+    <label><span class="sr-only">Category</span>
+        <select name="category">
+            <option value="">All categories</option>
+            @foreach (var category in new[] { "Textbooks", "Calculators", "Lab Equipment", "Academic Attire" })
+            {
+                <option value="@category" selected="@(category == filters.Category)">@category</option>
+            }
+        </select>
+    </label>
+    <label><span class="sr-only">Condition</span><input name="condition" value="@filters.Condition" placeholder="Any condition" maxlength="80" /></label>
+    <label><span class="sr-only">Sharing type</span>
+        <select name="sharingType">
+            <option value="">All types</option>
+            @foreach (var type in new[] { "Borrow", "Donate", "Exchange" })
+            {
+                <option value="@type" selected="@(type == filters.SharingType)">@type</option>
+            }
+        </select>
+    </label>
+    <div class="filter-actions">
+        <button type="submit" class="secondary">Search</button>
+        <button type="submit" name="semantic" value="true">Search similar items</button>
+    </div>
+</form>
+@if (filters.Semantic && !Model.UsedSemantic && !string.IsNullOrWhiteSpace(filters.Search))
+{
+    if (Model.NoSemanticMatches && Model.Total > 0)
+    {
+        <p role="status">No similar items found. Showing keyword results.</p>
+    }
+    else if (!Model.NoSemanticMatches)
+    {
+        <p role="status">AI suggestions unavailable. Showing keyword results.</p>
+    }
+}
+<p class="result-count">@(Model.Total == 0 ? "No matching items found." : $"{Model.Total} items found")</p>
+<section class="catalogue" aria-label="Listings">
+    @foreach (var item in Model.Items)
+    {
+        <article class="listing-card">
+            <img src="@item.ImageUrl" alt="" />
+            <div class="listing-card-body">
+                <div class="badges">
+                    <span>@item.SharingType</span>
+                    <span class="@(item.IsAvailable ? "available" : "unavailable")">@(item.IsAvailable ? "Available" : "Unavailable")</span>
+                </div>
+                <h2><a asp-action="Details" asp-route-id="@item.Id">@item.Title</a></h2>
+                <p>@item.Category · @item.Condition</p>
+                <p>@item.OwnerName</p>
+                @if (item.IsDemo) { <p>Demo listing</p> }
+                <div class="listing-actions">
+                    <a class="button secondary" asp-action="Details" asp-route-id="@item.Id">View Details<span class="sr-only">: @item.Title</span></a>
+                    @if (!item.IsDemo && !User.IsInRole("Admin"))
+                    {
+                        @if (!item.IsAvailable) { <button type="button" disabled>Request</button> }
+                        else if (item.OwnerId?.ToString() != User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value)
+                        {
+                            <a class="button" href="@(User.Identity?.IsAuthenticated == true ? $"/items/{item.Id}#request-item" : "/account")">Request</a>
+                        }
+                    }
+                </div>
+            </div>
+        </article>
+    }
+</section>
+@if (!Model.UsedSemantic && pages > 1)
+{
+    <nav aria-label="Catalogue pages">
+        @if (page > 1)
+        {
+            <a asp-action="Index" asp-route-page="@(page - 1)" asp-route-search="@filters.Search" asp-route-category="@filters.Category"
+               asp-route-condition="@filters.Condition" asp-route-sharingType="@filters.SharingType">Previous</a>
+        }
+        <span>Page @(page) of @pages</span>
+        @if (page < pages)
+        {
+            <a asp-action="Index" asp-route-page="@(page + 1)" asp-route-search="@filters.Search" asp-route-category="@filters.Category"
+               asp-route-condition="@filters.Condition" asp-route-sharingType="@filters.SharingType">Next</a>
+        }
+    </nav>
+}

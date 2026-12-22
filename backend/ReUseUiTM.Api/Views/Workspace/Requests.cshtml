@@ -1,0 +1,75 @@
+@model ReUseUiTM.Api.Controllers.WorkspaceController.RequestPage
+@{
+    var incoming = Model.Mode == "incoming";
+    var feedback = Model.Mode == "feedback";
+    ViewData["Title"] = feedback ? "Feedback" : incoming ? "Pending Requests" : "My Requests";
+}
+<h1>@ViewData["Title"]</h1>
+@if (Model.Rows.Count == 0) { <p>No requests to show.</p> }
+@foreach (var row in Model.Rows)
+{
+    var owner = row.OwnerId == Model.AccountId;
+    var actions = new List<(string Status, string Label)>();
+    <section class="record">
+        <h2>@row.SharingType request for listing #@row.ListingId</h2>
+        <p>@row.Status</p>
+        @if (row.OfferedItemId is int offered) { <p><a href="/items/@offered">Offered listing #@offered</a></p> }
+        @if (row.CollectionPlan is not null) { <p>Collection: @row.CollectionPlan</p> }
+        @if (row.CollectionAtUtc is DateTime collection) { <p>Collection time: @collection.AddHours(8).ToString("dd MMM yyyy HH:mm") MYT</p> }
+        @if (row.ReturnDueAtUtc is DateTime due)
+        {
+            <p>Return due: @due.AddHours(8).ToString("dd MMM yyyy HH:mm") MYT</p>
+            if (row.Status == "Active" && due < DateTime.UtcNow) { <p>Overdue</p> }
+        }
+        @if (feedback)
+        {
+            var rating = owner ? row.OwnerRating : row.Rating;
+            if (rating.HasValue) { <p>Saved rating: @rating/5</p> }
+            else
+            {
+                <form asp-action="Rating" asp-route-id="@row.Id" method="post">
+                    <label>Rating <select name="Rating" required>
+                        <option value="">Choose</option>
+                        @for (var score = 1; score <= 5; score++) { <option>@score</option> }
+                    </select></label>
+                    <label>Comment <textarea name="Comment" maxlength="500"></textarea></label>
+                    <button>Save feedback</button>
+                </form>
+            }
+        }
+        else
+        {
+            if (owner && (row.Status == "Pending" || (row.Status == "Approved" && row.CollectionAtUtc is null)))
+            {
+                <form asp-action="RequestStatus" asp-route-id="@row.Id" method="post">
+                    <input type="hidden" name="Incoming" value="true" />
+                    <input type="hidden" name="Status" value="Approved" />
+                    <label>Collection plan <input name="CollectionPlan" required maxlength="500" /></label>
+                    <label>Collection date and time (MYT) <input name="CollectionAtMyt" type="datetime-local" required /></label>
+                    @if (row.SharingType == "Borrow")
+                    { <label>Return date and time (MYT) <input name="ReturnDueAtMyt" type="datetime-local" required /></label> }
+                    <button>Approve and propose collection</button>
+                </form>
+            }
+            if (row.Status == "Pending") actions.Add(owner ? ("Rejected", "Reject") : ("Cancelled", "Cancel"));
+            if (!owner && row.Status == "Approved" && row.CollectionAtUtc is not null) actions.Add(("Collection Accepted", "Accept collection plan"));
+            if (row.Status == "Collection Accepted")
+            {
+                if ((owner ? row.OwnerHandoverAtUtc : row.RequesterHandoverAtUtc) is null)
+                    actions.Add(("Handover", "Confirm handover"));
+                else { <p>Handover confirmed. Waiting for the other participant.</p> }
+            }
+            if (!owner && row.Status == "Active" && row.SharingType == "Borrow") actions.Add(("Returned", "Submit return"));
+            if (owner && row.Status == "Returned") actions.Add(("Completed", "Confirm return"));
+            if (owner && row.Status == "Active" && row.SharingType != "Borrow" &&
+                row.OwnerHandoverAtUtc is null && row.RequesterHandoverAtUtc is null) actions.Add(("Completed", "Complete"));
+            @foreach (var action in actions)
+            {
+                <form asp-action="RequestStatus" asp-route-id="@row.Id" method="post">
+                    <input type="hidden" name="Incoming" value="@(incoming ? "true" : "false")" />
+                    <button name="Status" value="@action.Status">@action.Label</button>
+                </form>
+            }
+        }
+    </section>
+}

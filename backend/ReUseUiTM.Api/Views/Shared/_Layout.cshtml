@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>@ViewData["Title"] | ReUse@@UiTM</title>
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+@{
+    var admin = User.IsInRole("Admin");
+    var student = User.IsInRole("Student");
+    var path = Context.Request.Path.Value ?? "/";
+    var links = admin
+        ? new[] { ("/admin", "Admin Dashboard"), ("/admin/reports", "Reported Listings"),
+            ("/admin/users", "User Management"), ("/admin/audit", "Audit Log") }
+        : student
+            ? new[] { ("/items", "Item List"), ("/items/new", "Create Item"), ("/requests/pending", "Pending Requests"),
+                ("/requests/mine", "My Requests"), ("/feedback", "Feedback"), ("/sustainability", "Sustainability Dashboard") }
+            : new[] { ("/items", "Item List"), ("/sustainability", "Sustainability Dashboard") };
+}
+<body class="@(admin ? "admin-workspace" : "")">
+    <header class="topbar">
+        <a class="brand" href="@(admin ? "/admin" : "/items")"><img src="/assets/reuse-logo.png" width="126" height="42" alt="ReUse@@UiTM" /></a>
+        <div class="topbar-actions">
+            <a class="button account-button" href="/account">
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="8" r="4"/><path d="M4 22v-2a8 8 0 0 1 16 0v2"/>
+                </svg>
+                Account
+            </a>
+            @if (User.Identity?.IsAuthenticated == true)
+            {
+                <form asp-controller="Workspace" asp-action="SignOutAccount" method="post"><button class="secondary">Sign out</button></form>
+            }
+            <button type="button" class="mobile-menu" aria-label="Menu" aria-controls="workspace-menu" aria-expanded="false">
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M4 6h16M4 12h16M4 18h16"/>
+                </svg>
+            </button>
+        </div>
+    </header>
+    <aside class="sidebar" id="workspace-menu">
+        <p>@(admin ? "Admin pages" : "Student pages")</p>
+        <nav aria-label="Workspace">
+            @foreach (var (url, label) in links)
+            {
+                var active = path == url || (url == "/items" && (path == "/" || (path.StartsWith("/items/") && path != "/items/new"))) ||
+                    (url == "/admin/reports" && path.StartsWith("/admin/reports/"));
+                <a href="@url" aria-current="@(active ? "page" : null)">
+                    <svg aria-hidden="true" class="nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+                        @if (url == "/items" || url == "/admin") { <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/> }
+                        else if (url == "/feedback") { <path d="m12 3 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/> }
+                        else if (url == "/sustainability") { <path d="M4 4v16h16M8 16v-4m4 4V8m4 8v-6"/> }
+                        else if (url == "/admin/reports") { <path d="M5 22V3m0 1h13l-2 5 2 5H5"/> }
+                        else { <path d="M5 4h14v16H5zM8 9h8m-8 5h8"/> }
+                    </svg>
+                    @label
+                </a>
+            }
+        </nav>
+    </aside>
+    <main>
+        @if (TempData["Error"] is string error) { <p role="alert">@error</p> }
+        @if (TempData["Message"] is string message) { <p role="status">@message</p> }
+        @RenderBody()
+    </main>
+    <footer>Supporting SDG 12 Responsible Consumption and Production</footer>
+    <script src="~/js/workspace.js" asp-append-version="true" defer></script>
+</body>
+</html>

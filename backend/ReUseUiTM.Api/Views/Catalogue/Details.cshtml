@@ -1,0 +1,54 @@
+@model ReUseUiTM.Core.ItemListing
+@{
+    ViewData["Title"] = Model.Title;
+}
+<a asp-action="Index">Back to Item List</a>
+<h1>@Model.Title</h1>
+<img class="listing-photo" src="@Model.ImageUrl" alt="" />
+@if (Model.IsDemo) { <p>Demo listing</p> }
+<p>@Model.Description</p>
+<dl>
+    <dt>Category</dt><dd>@Model.Category</dd>
+    <dt>Condition</dt><dd>@Model.Condition</dd>
+    <dt>Sharing type</dt><dd>@Model.SharingType</dd>
+    <dt>Owner</dt><dd>@Model.OwnerName</dd>
+    <dt>Campus</dt><dd>@Model.Campus</dd>
+    <dt>Availability</dt><dd>@(Model.IsAvailable ? "Available" : "Unavailable")</dd>
+</dl>
+@if (User.IsInRole("Student"))
+{
+    var owner = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value == Model.OwnerId?.ToString();
+    if (owner)
+    {
+        <a asp-controller="Workspace" asp-action="EditListing" asp-route-id="@Model.Id">Manage listing</a>
+    }
+    else
+    {
+        if (Model.IsAvailable && !Model.IsDemo && Model.OwnerId is not null)
+        {
+            var offers = ViewData["Offers"] as List<ReUseUiTM.Core.ItemListing>;
+            if (Model.SharingType != "Exchange" || offers is { Count: > 0 })
+            {
+                <form id="request-item" asp-controller="Workspace" asp-action="SubmitRequest" method="post">
+                    <input type="hidden" name="ListingId" value="@Model.Id" />
+                    @if (offers is not null)
+                    {
+                        <label>Item to offer <select name="OfferedItemId" required>
+                            <option value="">Choose an item</option>
+                            @foreach (var offer in offers) { <option value="@offer.Id">@offer.Title</option> }
+                        </select></label>
+                    }
+                    <button>Request item</button>
+                </form>
+            }
+            else { <p>Publish an available exchange listing to make an offer.</p> }
+        }
+        <details><summary>Report listing</summary>
+            <form asp-controller="Workspace" asp-action="SubmitReport" method="post">
+                <input type="hidden" name="ListingId" value="@Model.Id" />
+                <label>Reason <textarea name="Reason" required maxlength="500"></textarea></label>
+                <button>Submit report</button>
+            </form>
+        </details>
+    }
+}

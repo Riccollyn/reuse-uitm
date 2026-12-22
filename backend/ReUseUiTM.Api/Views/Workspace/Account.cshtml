@@ -1,0 +1,24 @@
+@{ ViewData["Title"] = "Account"; }
+<h1>Account</h1>
+@if (User.Identity?.IsAuthenticated == true)
+{
+    <p>Signed in as @User.Identity.Name</p>
+    <form asp-action="SignOutAccount" method="post"><button>Sign out</button></form>
+}
+else
+{
+    <h2>Sign in</h2>
+    <form asp-action="SignIn" method="post">
+        <label>Email or username <input name="Email" required maxlength="254" autocomplete="username" /></label>
+        <label>Password <input name="Password" type="password" required maxlength="128" autocomplete="current-password" /></label>
+        <button>Sign in</button>
+    </form>
+    <h2>Create a student account</h2>
+    <form asp-action="Register" method="post">
+        <label>Display name <input name="DisplayName" required maxlength="100" /></label>
+        <label>Email <input name="Email" type="email" required maxlength="254" autocomplete="username" /></label>
+        <label>Password <input name="Password" type="password" required maxlength="128" autocomplete="new-password" /></label>
+        <label>Confirm password <input name="ConfirmPassword" type="password" required maxlength="128" autocomplete="new-password" /></label>
+        <button>Create account</button>
+    </form>
+}

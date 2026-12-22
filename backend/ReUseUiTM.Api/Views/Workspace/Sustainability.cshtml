@@ -1,0 +1,23 @@
+@model ReUseUiTM.Api.Controllers.WorkspaceController.SustainabilityPage
+@{ ViewData["Title"] = "Sustainability Dashboard"; }
+<h1>Sustainability Dashboard</h1>
+<section class="record">
+    <h2>Campus activity</h2>
+    <p>Borrow @Model.Campus.Borrowings · Donate @Model.Campus.Donations · Exchange @Model.Campus.Exchanges</p>
+    <p>@Model.Campus.ItemsReused items reused · Estimated savings RM @Model.Campus.EstimatedSavingsRm</p>
+</section>
+@if (Model.Personal is { } personal)
+{
+    <section class="record">
+        <h2>My completed transactions</h2>
+        <p>Borrow @personal.Borrowings · Donate @personal.Donations · Exchange @personal.Exchanges</p>
+        <p>@personal.ItemsReused items reused · Estimated savings RM @personal.EstimatedSavingsRm</p>
+    </section>
+}
+@if (Model.Campus.Demo.ItemsReused > 0)
+{
+    <section class="record">
+        <h2>Demonstration data</h2>
+        <p>@Model.Campus.Demo.ItemsReused sample items reused · Estimated sample savings RM @Model.Campus.Demo.EstimatedSavingsRm</p>
+    </section>
+}
