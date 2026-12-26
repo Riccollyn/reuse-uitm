@@ -28,6 +28,10 @@ Open [localhost:5050/items](http://localhost:5050/items). To use MySQL, set `Dat
 
 For a container setup, copy `.env.example` to `.env`, fill in the two MySQL password variables, and run `docker compose up --build`.
 
+## Staging deployment
+
+Railway builds the Razor service from the GitHub `main` branch when a new commit is pushed. Test changes on a feature branch before merging them into `main`. Staging configuration and persistent MySQL data are managed in Railway.
+
 ## Verification
 
 ```sh
