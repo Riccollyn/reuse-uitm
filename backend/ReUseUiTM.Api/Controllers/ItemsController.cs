@@ -37,7 +37,10 @@ namespace ReUseUiTM.Api.Controllers;
  public async Task<ActionResult<ItemListing>> Create([FromForm] ListingInput input, [FromForm, Required] IFormFile photo, CancellationToken ct)
  {
      if (!IsSharingType(input.SharingType)) return BadRequest(new { message = "Select Borrow, Donate, or Exchange." });
-     if (!AllowedCategories.Contains(input.Category.Trim())) return BadRequest(new { message = "Choose an approved academic item category." });
+     var category = ListingCategories.Canonicalize(input.Category);
+     if (category is null) return BadRequest(new { message = "Choose an approved academic item category." });
+     var condition = ListingConditions.Canonicalize(input.Condition);
+     if (condition is null) return BadRequest(new { message = "Choose one of the listed item conditions." });
      var ownerId = CurrentAccountId;
      if (await db.Listings.IgnoreQueryFilters().CountAsync(item => item.OwnerId == ownerId, ct) >= 50)
          return Conflict(new { message = "Each account can have up to 50 listings." });
@@ -49,8 +52,8 @@ namespace ReUseUiTM.Api.Controllers;
          OwnerName = User.Identity!.Name!,
          Title = input.Title.Trim(),
          Description = input.Description?.Trim() ?? "",
-         Category = input.Category.Trim(),
-         Condition = input.Condition.Trim(),
+         Category = category,
+         Condition = condition,
          SharingType = input.SharingType,
          Campus = input.Campus.Trim(),
          EstimatedValueRm = input.EstimatedValueRm,
@@ -73,17 +76,20 @@ namespace ReUseUiTM.Api.Controllers;
      if (listing is null) return NotFound();
      if (listing.OwnerId != CurrentAccountId) return Forbid();
      if (!IsSharingType(input.SharingType)) return BadRequest(new { message = "Select Borrow, Donate, or Exchange." });
-     if (!AllowedCategories.Contains(input.Category.Trim())) return BadRequest(new { message = "Choose an approved academic item category." });
+     var category = ListingCategories.Canonicalize(input.Category);
+     if (category is null) return BadRequest(new { message = "Choose an approved academic item category." });
+     var condition = ListingConditions.Canonicalize(input.Condition);
+     if (condition is null) return BadRequest(new { message = "Choose one of the listed item conditions." });
      if (listing.SharingType != input.SharingType &&
          await db.SharingRequests.AnyAsync(x => (x.ListingId == id || x.OfferedItemId == id) && x.Status != "Completed" && x.Status != "Cancelled" && x.Status != "Rejected", ct))
          return Conflict(new { message = "Resolve current requests before changing the sharing type." });
      listing.Title = input.Title.Trim();
      listing.Description = input.Description?.Trim() ?? "";
-     listing.Category = input.Category.Trim();
+     listing.Category = category;
      listing.EmbeddingJson = null;
      listing.EmbeddingModel = null;
      listing.EmbeddedAtUtc = null;
-     listing.Condition = input.Condition.Trim();
+     listing.Condition = condition;
      listing.SharingType = input.SharingType;
      listing.Campus = input.Campus.Trim();
      listing.EstimatedValueRm = input.EstimatedValueRm;
@@ -111,8 +117,6 @@ namespace ReUseUiTM.Api.Controllers;
 
  private Guid CurrentAccountId => Guid.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
  private static bool IsSharingType(string value) => value is "Borrow" or "Donate" or "Exchange";
- private static readonly HashSet<string> AllowedCategories = new(StringComparer.OrdinalIgnoreCase)
-     { "Textbooks", "Calculators", "Lab Equipment", "Academic Attire" };
 
  public sealed record ListingInput(
      [Required, MaxLength(150)] string Title,

@@ -13,8 +13,18 @@ public sealed class CatalogueService(ReUseDbContext db, GeminiSearch gemini)
     {
         var query = db.Listings.AsNoTracking();
         var noSemanticMatches = false;
-        if (!string.IsNullOrWhiteSpace(filters.Category)) query = query.Where(item => item.Category == filters.Category);
-        if (!string.IsNullOrWhiteSpace(filters.Condition)) query = query.Where(item => item.Condition == filters.Condition);
+        if (!string.IsNullOrWhiteSpace(filters.Category))
+        {
+            var category = (ListingCategories.Canonicalize(filters.Category) ?? filters.Category.Trim()).ToLowerInvariant();
+            query = query.Where(item => item.Category.ToLower() == category);
+        }
+        if (!string.IsNullOrWhiteSpace(filters.Condition))
+        {
+            var label = (ListingConditions.LabelFor(filters.Condition) ?? filters.Condition.Trim()).ToLowerInvariant();
+            var stored = (ListingConditions.Canonicalize(filters.Condition) ?? filters.Condition.Trim()).ToLowerInvariant();
+            query = query.Where(item => item.Condition.ToLower().Trim() == label ||
+                item.Condition.ToLower().Trim() == stored);
+        }
         if (!string.IsNullOrWhiteSpace(filters.SharingType)) query = query.Where(item => item.SharingType == filters.SharingType);
         if (!string.IsNullOrWhiteSpace(filters.Search))
         {

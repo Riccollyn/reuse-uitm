@@ -8,10 +8,16 @@
     <label>Title <input name="Title" value="@item?.Title" required maxlength="150" /></label>
     <label>Description <textarea name="Description" maxlength="2000">@item?.Description</textarea></label>
     <label>Category <select name="Category">
-        @foreach (var category in new[] { "Textbooks", "Calculators", "Lab Equipment", "Academic Attire" })
-        { <option selected="@(item?.Category == category)">@category</option> }
+        @foreach (var category in ReUseUiTM.Core.ListingCategories.All)
+        { <option selected="@(ReUseUiTM.Core.ListingCategories.Canonicalize(item?.Category) == category)">@category</option> }
     </select></label>
-    <label>Condition <input name="Condition" value="@(item?.Condition ?? "Good condition")" required maxlength="80" /></label>
+    <label>Condition <select name="Condition" required>
+        <option value="">Select condition</option>
+        @foreach (var condition in ReUseUiTM.Core.ListingConditions.All)
+        {
+            <option value="@condition" selected="@(condition == ReUseUiTM.Core.ListingConditions.LabelFor(item?.Condition))">@condition</option>
+        }
+    </select></label>
     <label>Sharing type <select name="SharingType">
         @foreach (var type in new[] { "Borrow", "Donate", "Exchange" })
         { <option selected="@(item?.SharingType == type)">@type</option> }

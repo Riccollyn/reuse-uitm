@@ -19,13 +19,21 @@
     <label><span class="sr-only">Category</span>
         <select name="category">
             <option value="">All categories</option>
-            @foreach (var category in new[] { "Textbooks", "Calculators", "Lab Equipment", "Academic Attire" })
+            @foreach (var category in ReUseUiTM.Core.ListingCategories.All)
             {
-                <option value="@category" selected="@(category == filters.Category)">@category</option>
+                <option value="@category" selected="@(category == ReUseUiTM.Core.ListingCategories.Canonicalize(filters.Category))">@category</option>
             }
         </select>
     </label>
-    <label><span class="sr-only">Condition</span><input name="condition" value="@filters.Condition" placeholder="Any condition" maxlength="80" /></label>
+    <label><span class="sr-only">Condition</span>
+        <select name="condition">
+            <option value="">Any condition</option>
+            @foreach (var condition in ReUseUiTM.Core.ListingConditions.All)
+            {
+                <option value="@condition" selected="@(condition == ReUseUiTM.Core.ListingConditions.LabelFor(filters.Condition))">@condition</option>
+            }
+        </select>
+    </label>
     <label><span class="sr-only">Sharing type</span>
         <select name="sharingType">
             <option value="">All types</option>

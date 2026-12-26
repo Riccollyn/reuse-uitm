@@ -7,6 +7,8 @@ import { listingApi, useCatalogueQuery, usePublishListingMutation, type ApiItem 
 import { useCampusSustainabilityQuery, usePersonalSustainabilityQuery } from './dashboardApi'
 import { RequestButton, RequestPage } from './Requests'
 import { ListingDetails } from './ListingDetails'
+import { listingCategories } from './listingCategories'
+import { listingConditions } from './listingConditions'
 import { Moderation } from './Moderation'
 import { NavLink, Navigate, Outlet, Route, Routes, useNavigate } from 'react-router-dom'
 import { useRequestProfileQuery } from './requestApi'
@@ -110,10 +112,11 @@ function ItemList(){
     <div className="filters">
       <input aria-label="Search listings" value={search} onChange={event=>reset(setSearch,event.target.value)} placeholder="Search textbooks, calculators..."/>
       <select aria-label="Category" value={category} onChange={event=>reset(setCategory,event.target.value)}>
-        <option value="">All categories</option>{['Textbooks','Calculators','Lab Equipment','Academic Attire'].map(value=><option key={value}>{value}</option>)}
+        <option value="">All categories</option>{listingCategories.map(value=><option key={value}>{value}</option>)}
       </select>
-      <input aria-label="Condition" list="listing-conditions" placeholder="Any condition" value={condition} onChange={event=>reset(setCondition,event.target.value)}/>
-      <datalist id="listing-conditions">{['Good condition','Like new condition','Excellent condition'].map(value=><option key={value} value={value}/>)}</datalist>
+      <select aria-label="Condition" value={condition} onChange={event=>reset(setCondition,event.target.value)}>
+        <option value="">Any condition</option>{listingConditions.map(value=><option key={value}>{value}</option>)}
+      </select>
       <select aria-label="Sharing type" value={sharingType} onChange={event=>reset(setSharingType,event.target.value)}>
         <option value="">All types</option>{['Borrow','Donate','Exchange'].map(value=><option key={value}>{value}</option>)}
       </select>
@@ -143,8 +146,8 @@ function ItemList(){
 const listingSchema=z.object({
   title:z.string().trim().min(1,'Enter a listing title.').max(150),
   description:z.string().trim().max(2000),
-  category:z.enum(['Textbooks','Calculators','Lab Equipment','Academic Attire']),
-  condition:z.enum(['Good condition','Like new condition']),
+  category:z.enum(listingCategories),
+  condition:z.enum(listingConditions),
   sharingType:z.enum(['Borrow','Donate','Exchange']),
   photo:z.custom<FileList>(value=>value instanceof FileList&&value.length===1,'Choose a listing photo.')
     .refine(files=>files?.[0]?.size>0&&files[0].size<=5*1024*1024,'Choose a photo up to 5 MB.'),
@@ -157,7 +160,7 @@ function CreateItem(){
   const [error,setError]=useState('')
   const {register,handleSubmit,formState:{errors}}=useForm<z.input<typeof listingSchema>>({
     resolver:zodResolver(listingSchema),
-    defaultValues:{title:'',description:'',category:'Textbooks',condition:'Good condition',sharingType:'Borrow',estimatedValueRm:''},
+    defaultValues:{title:'',description:'',category:'Textbooks',sharingType:'Borrow',estimatedValueRm:''},
   })
 
   async function submit({photo,estimatedValueRm,...fields}:z.output<typeof listingSchema>){
@@ -184,7 +187,7 @@ function CreateItem(){
       <label>Description<textarea {...register('description')} maxLength={2000}/></label>
       <div className="two">
         <label>Category<select {...register('category')}>{listingSchema.shape.category.options.map(option=><option key={option}>{option}</option>)}</select></label>
-        <label>Condition<select {...register('condition')}>{listingSchema.shape.condition.options.map(option=><option key={option}>{option}</option>)}</select></label>
+        <label>Condition<select {...register('condition')} defaultValue=""><option value="">Select condition</option>{listingConditions.map(option=><option key={option}>{option}</option>)}</select></label>
       </div>
       <label>Photo upload (JPEG, PNG, or WebP, up to 5 MB)<input {...register('photo')} type="file" accept="image/jpeg,image/png,image/webp"/></label>
       <label>Sharing type<select {...register('sharingType')}>{listingSchema.shape.sharingType.options.map(option=><option key={option}>{option}</option>)}</select></label>

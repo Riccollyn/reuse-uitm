@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { RequestButton } from './Requests'
+import { listingCategories } from './listingCategories'
+import { listingConditions, conditionLabel } from './listingConditions'
 
 type Listing = {
   id: number
@@ -146,8 +148,14 @@ export function ListingDetails({ onChange }: { onChange: () => void }) {
       }}>
         <label>Title<input name="title" required maxLength={150} defaultValue={listing.title}/></label>
         <label>Description<textarea name="description" maxLength={2000} defaultValue={listing.description}/></label>
-        <label>Category<input name="category" required maxLength={80} defaultValue={listing.category}/></label>
-        <label>Condition<input name="condition" required maxLength={80} defaultValue={listing.condition}/></label>
+        <label>Category<select name="category" required defaultValue={listingCategories.find(category => category.toLowerCase() === listing.category.toLowerCase()) ?? ''}>
+          <option value="" disabled>Choose a category</option>
+          {listingCategories.map(category => <option key={category} value={category}>{category}</option>)}
+        </select></label>
+        <label>Condition<select name="condition" required defaultValue={conditionLabel(listing.condition) ?? ''}>
+          <option value="">Select condition</option>
+          {listingConditions.map(condition => <option key={condition} value={condition}>{condition}</option>)}
+        </select></label>
         <label>Campus<input name="campus" required maxLength={100} defaultValue={listing.campus}/></label>
         <label>Estimated value (RM)<input name="estimatedValueRm" type="number" min="0" max="999999.99" step="0.01" defaultValue={listing.estimatedValueRm ?? ''}/></label>
         <label>Sharing type<select name="sharingType" defaultValue={listing.sharingType}>
