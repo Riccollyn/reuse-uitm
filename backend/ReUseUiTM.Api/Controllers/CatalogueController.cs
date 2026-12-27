@@ -8,7 +8,7 @@ namespace ReUseUiTM.Api.Controllers;
 
 public sealed class CatalogueController(CatalogueService catalogue, ReUseDbContext db) : Controller
 {
-    [HttpGet("/"), HttpGet("/items"), EnableRateLimiting("semantic")]
+    [HttpGet("/items"), EnableRateLimiting("semantic")]
     public async Task<IActionResult> Index(string? search, string? category, string? condition,
         string? sharingType, bool semantic, int page = 1, CancellationToken ct = default)
     {

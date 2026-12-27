@@ -12,6 +12,7 @@ async function page() {
   const context = await browser.newContext({ baseURL })
   const result = await context.newPage()
   result.setDefaultTimeout(7000)
+  result.on('dialog', dialog => dialog.accept())
   return result
 }
 
@@ -27,7 +28,7 @@ async function signIn(page, email, credential, admin = false) {
 async function student(role) {
   const browserPage = await page()
   const email = `razor-${role}-${run}@example.com`
-  await browserPage.goto('/account')
+  await browserPage.goto('/account/register')
   const form = browserPage.locator('form[action="/account/register"]')
   await form.getByLabel('Display name').fill(`Razor ${role} ${run}`)
   await form.getByLabel('Email', { exact: true }).fill(email)
@@ -43,7 +44,8 @@ async function publish(browserPage, type, label = type) {
   const title = `Razor ${label} ${run}`
   await browserPage.goto('/items/new')
   await browserPage.getByLabel('Title').fill(title)
-  await browserPage.getByLabel('Sharing type').selectOption(type)
+  await browserPage.getByLabel('Condition').selectOption('Good')
+  await browserPage.locator(`label[for="type-${type}"]`).click()
   await browserPage.getByLabel(/Photo/).setInputFiles(photo)
   await browserPage.getByRole('button', { name: 'Save listing' }).click()
   await browserPage.waitForURL('**/items')
@@ -105,7 +107,7 @@ try {
     } else await card(requester, id).getByText('Completed', { exact: true }).waitFor()
     for (const participant of [requester, owner]) {
       await participant.goto('/feedback')
-      await card(participant, id).getByLabel('Rating').selectOption('5')
+      await card(participant, id).getByTitle('5 stars').click()
       await card(participant, id).getByRole('button', { name: 'Save feedback' }).click()
       await card(participant, id).getByText('Saved rating: 5/5').waitFor()
     }
