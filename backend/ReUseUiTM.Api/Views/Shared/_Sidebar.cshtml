@@ -6,10 +6,10 @@
         ? new[] { ("/admin", "Admin Dashboard", "bi-grid"), ("/admin/reports", "Reported Listings", "bi-flag"),
             ("/admin/users", "User Management", "bi-people"), ("/admin/audit", "Audit Log", "bi-journal-text") }
         : student
-            ? new[] { ("/items", "Browse Items", "bi-search"), ("/items/new", "Create Item", "bi-plus-circle"),
+            ? new[] { ("/items", "Item List", "bi-grid"), ("/items/new", "Create Item", "bi-pencil-square"),
                 ("/requests/pending", "Pending Requests", "bi-inbox"), ("/requests/mine", "My Requests", "bi-send"),
                 ("/feedback", "Feedback", "bi-star"), ("/sustainability", "Sustainability Dashboard", "bi-bar-chart") }
-            : new[] { ("/items", "Browse Items", "bi-search"), ("/sustainability", "Sustainability Dashboard", "bi-bar-chart") };
+            : new[] { ("/items", "Item List", "bi-grid"), ("/account/register", "Register Account", "bi-person-plus") };
 
     bool Active(string url) => path == url
         || (url == "/items" && path.StartsWith("/items/") && path != "/items/new")
@@ -29,7 +29,7 @@
         }
         else
         {
-            <div class="ru-side-heading">@(student ? "Student pages" : "Explore")</div>
+            <div class="ru-side-heading">Student pages</div>
         }
         <ul class="ru-side-list">
             @foreach (var (url, label, icon) in links)

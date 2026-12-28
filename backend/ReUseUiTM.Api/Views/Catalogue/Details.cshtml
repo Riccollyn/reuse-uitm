@@ -4,12 +4,13 @@
     var student = User.IsInRole("Student");
     var owner = student && Model.OwnerId is Guid id && User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value == id.ToString();
     var offers = ViewData["Offers"] as List<ItemListing>;
+    var rating = Model.OwnerId is Guid rated ? (ViewData["Ratings"] as Dictionary<Guid, CatalogueService.OwnerRating>)?.GetValueOrDefault(rated) : null;
     var requestable = Model.IsAvailable && !Model.IsDemo && Model.OwnerId is not null;
 }
 <div class="container">
     <nav aria-label="Breadcrumb" class="mt-3">
         <ol class="breadcrumb small">
-            <li class="breadcrumb-item"><a href="/items">Browse</a></li>
+            <li class="breadcrumb-item"><a href="/items">Item List</a></li>
             <li class="breadcrumb-item"><a asp-action="Index" asp-route-category="@Model.Category">@Model.Category</a></li>
             <li class="breadcrumb-item active text-truncate" aria-current="page">@Model.Title</li>
         </ol>
@@ -23,21 +24,24 @@
                 @if (Model.IsDemo) { <span class="badge badge-demo">Demo listing</span> }
             </div>
             <h1 class="h3 mb-3">@Model.Title</h1>
-            <dl class="row detail-facts mb-2">
-                <div class="col-6"><dt>Category</dt><dd>@Model.Category</dd></div>
-                <div class="col-6"><dt>Condition</dt><dd>@Ui.ConditionLabel(Model.Condition)</dd></div>
-                <div class="col-6"><dt>Campus</dt><dd>@Model.Campus</dd></div>
-                <div class="col-6"><dt>Est. value</dt><dd>@(Model.EstimatedValueRm is decimal value ? Ui.Money(value) : "Not provided")</dd></div>
+            <dl class="detail-facts ru-card">
+                <div><dt>Category</dt><dd>@Model.Category</dd></div>
+                <div><dt>Condition</dt><dd>@Ui.ConditionLabel(Model.Condition)</dd></div>
+                <div><dt>Sharing type</dt><dd>@Model.SharingType</dd></div>
+                <div><dt>Campus</dt><dd>@Model.Campus</dd></div>
+                <div><dt>Estimated value</dt><dd>@(Model.EstimatedValueRm is decimal value ? Ui.Money(value) : "Not provided")</dd></div>
+                <div>
+                    <dt>Owner</dt>
+                    <dd>
+                        @Model.OwnerName
+                        @if (rating is not null) { <span class="small fw-normal text-muted-2 d-block"><i class="bi bi-star-fill text-amber" aria-hidden="true"></i> @rating.Average.ToString("0.#") from @rating.Count @(rating.Count == 1 ? "rating" : "ratings")</span> }
+                    </dd>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(Model.Description))
+                {
+                    <div class="wide"><dt>Description</dt><dd class="pre-line fw-normal">@Model.Description</dd></div>
+                }
             </dl>
-            @if (!string.IsNullOrWhiteSpace(Model.Description))
-            {
-                <h2 class="h6">Description</h2>
-                <p class="pre-line">@Model.Description</p>
-            }
-            <div class="ru-card ru-card-body d-flex align-items-center gap-3 mb-3">
-                <i class="bi bi-person-circle fs-2 text-primary" aria-hidden="true"></i>
-                <div><div class="small text-muted-2">Owner</div><div class="fw-semibold">@Model.OwnerName</div></div>
-            </div>
             @if (owner)
             {
                 <div class="ru-card ru-card-body">

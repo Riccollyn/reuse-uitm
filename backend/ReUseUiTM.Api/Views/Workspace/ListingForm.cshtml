@@ -62,7 +62,10 @@
                         <div class="row g-3 mt-0">
                             <div class="col-sm-6">
                                 <label for="Campus" class="form-label fw-semibold">Campus</label>
-                                <input id="Campus" name="Campus" value="@(item?.Campus ?? "Shah Alam")" class="form-control" required maxlength="100" />
+                                <input id="Campus" name="Campus" value="@(item?.Campus ?? "Shah Alam")" class="form-control" required maxlength="100" list="campuses" />
+                                <datalist id="campuses">
+                                    @foreach (var campus in new[] { "Shah Alam", "Puncak Alam", "Puncak Perdana", "Dengkil", "Sungai Buloh" }) { <option value="@campus"></option> }
+                                </datalist>
                             </div>
                             <div class="col-sm-6">
                                 <label for="EstimatedValueRm" class="form-label fw-semibold">Estimated value (RM)</label>

@@ -10,7 +10,7 @@
 <div class="container">
     <div class="page-header d-flex flex-wrap justify-content-between align-items-end gap-3">
         <div>
-            <h1>Browse items</h1>
+            <h1>Item List</h1>
             <p>Find useful academic essentials, right here on campus.</p>
         </div>
         @if (User.IsInRole("Student"))
@@ -23,6 +23,16 @@
         <h2 class="ru-banner-title">Share, Borrow, Reuse</h2>
         <p class="mb-0">A non-commercial student community supporting SDG 12.</p>
     </section>
+    @if (ViewData["Campus"] is DashboardController.SustainabilityResult campus)
+    {
+        <section class="mb-4" aria-labelledby="campus-title">
+            <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2">
+                <h2 class="section-title" id="campus-title">What our campus has reused</h2>
+                <a class="small" href="/sustainability">Open the sustainability dashboard</a>
+            </div>
+            <partial name="_ReuseStats" model="campus" />
+        </section>
+    }
     <form method="get" action="/items" role="search" data-autosubmit>
         <div class="row g-2">
             <div class="col-12 col-xl-5">

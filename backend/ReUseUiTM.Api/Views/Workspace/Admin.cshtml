@@ -21,35 +21,65 @@
             <div class="col-sm-4">
                 <a class="ru-card stat-tile d-block text-decoration-none text-reset" href="/admin/reports">
                     <div class="stat-label">Open reports</div><div class="stat-value">@metrics.OpenReports</div>
-                    <span class="badge @(metrics.OpenReports > 0 ? "badge-hidden" : "badge-available") mt-2">@(metrics.OpenReports > 0 ? "Needs review" : "All clear")</span>
+                    <span class="badge @(metrics.OpenReports > 0 ? "badge-hidden" : "badge-available") mt-2">@(metrics.OpenReports > 0 ? "Open" : "All clear")</span>
                 </a>
             </div>
-            <div class="col-sm-4"><a class="ru-card stat-tile d-block text-decoration-none text-reset" href="/items"><div class="stat-label">Visible listings</div><div class="stat-value">@metrics.CampusListings</div></a></div>
-            <div class="col-sm-4"><a class="ru-card stat-tile d-block text-decoration-none text-reset" href="/admin/users"><div class="stat-label">Accounts</div><div class="stat-value">@metrics.StudentMembers</div></a></div>
-        </section>
-        @if (Model.Campus is { } campus)
-        {
-            <section class="mb-4"><h2 class="section-title">Campus reuse</h2><partial name="_ReuseStats" model="campus" /></section>
-        }
-        <section class="ru-card ru-card-body">
-            <div class="d-flex justify-content-between align-items-center mb-2">
-                <h2 class="section-title mb-0">Latest open reports</h2><a href="/admin/reports" class="small">View all</a>
+            <div class="col-sm-4">
+                <a class="ru-card stat-tile d-block text-decoration-none text-reset" href="/items">
+                    <div class="stat-label">Campus listings</div><div class="stat-value">@metrics.CampusListings</div>
+                    <span class="badge badge-available mt-2">Active</span>
+                </a>
             </div>
-            @if (Model.Reports.Count == 0) { <div class="empty-state py-4"><i class="bi bi-flag" aria-hidden="true"></i>No open reports.</div> }
-            <ul class="list-unstyled mb-0">
-                @foreach (var report in Model.Reports)
-                {
-                    <li class="py-2 border-bottom">
-                        <a class="fw-semibold" asp-action="ReportDetails" asp-route-id="@report.Id">@ListingTitle(report.ListingId)</a>
-                        <div class="small text-muted-2 text-truncate">"@report.Reason" &middot; by @Name(report.ReporterId) &middot; @Ui.CampusTime(report.CreatedAtUtc)</div>
-                    </li>
-                }
-            </ul>
+            <div class="col-sm-4">
+                <a class="ru-card stat-tile d-block text-decoration-none text-reset" href="/admin/users">
+                    <div class="stat-label">Student members</div><div class="stat-value">@metrics.StudentMembers</div>
+                </a>
+            </div>
         </section>
+        @if (Model.Sustainability is { } reuse)
+        {
+            <section class="mb-4">
+                <h2 class="section-title">Sustainability</h2>
+                <partial name="_ReuseStats" model="reuse.Campus" />
+                <div class="my-3"><partial name="_ReuseCharts" model='("Campus activity", reuse.Campus, reuse.CampusTrend)' /></div>
+                <partial name="_ReuseNotes" model="reuse.Campus" />
+            </section>
+        }
+        <div class="row g-3">
+            <div class="col-lg-7">
+                <section class="ru-card ru-card-body h-100">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h2 class="section-title mb-0">Recent moderation actions</h2><a href="/admin/audit" class="small">Audit log</a>
+                    </div>
+                    @if (Model.Audit.Count == 0) { <p class="small text-muted-2 mb-0">No moderation actions yet.</p> }
+                    <ul class="list-unstyled mb-0">
+                        @foreach (var row in Model.Audit)
+                        {
+                            <li class="py-2 border-top">@row.Action &middot; @row.Subject <span class="small text-muted-2">by @row.Actor, @Ui.CampusTime(row.AtUtc)</span></li>
+                        }
+                    </ul>
+                </section>
+            </div>
+            <div class="col-lg-5">
+                <section class="ru-card ru-card-body h-100">
+                    <h2 class="section-title">Campus totals</h2>
+                    @if (Model.CampusTotals.Count == 0) { <p class="small text-muted-2 mb-0">No listings yet.</p> }
+                    <ul class="list-unstyled campus-totals mb-0">
+                        @foreach (var campus in Model.CampusTotals)
+                        {
+                            <li>
+                                <div class="d-flex justify-content-between gap-2"><span class="text-break">@campus.Campus</span><span class="text-nowrap">@campus.Listings @(campus.Listings == 1 ? "listing" : "listings")</span></div>
+                                <div class="campus-bar" aria-hidden="true"><span style="width: @(100 * campus.Listings / Model.CampusTotals[0].Listings)%"></span></div>
+                            </li>
+                        }
+                    </ul>
+                </section>
+            </div>
+        </div>
     }
     else if (Model.Mode == "reports")
     {
-        @if (Model.Reports.Count == 0) { <div class="ru-card empty-state"><i class="bi bi-flag" aria-hidden="true"></i>No reports yet.</div> }
+        @if (Model.Reports.Count == 0) { <div class="ru-card empty-state"><i class="bi bi-flag" aria-hidden="true"></i>There is no reported listing at this moment</div> }
         else
         {
             <div class="ru-card table-responsive">
@@ -103,7 +133,7 @@
                         @if (report.Status == "Open")
                         {
                             <form asp-action="ReviewReport" asp-route-id="@report.Id" method="post" class="d-flex flex-wrap gap-2">
-                                <button name="Status" value="Hidden" class="btn btn-danger"><i class="bi bi-eye-slash me-1" aria-hidden="true"></i>Hide listing</button>
+                                <button name="Status" value="Hidden" class="btn btn-danger" data-confirm="Hide this listing? It will leave the catalogue and search."><i class="bi bi-eye-slash me-1" aria-hidden="true"></i>Hide listing</button>
                                 <button name="Status" value="Dismissed" class="btn btn-outline-secondary"><i class="bi bi-check-lg me-1" aria-hidden="true"></i>Dismiss report</button>
                             </form>
                             <p class="small text-muted-2 mt-2 mb-0">Hidden listings leave the catalogue and search. Their records are kept.</p>
@@ -133,7 +163,7 @@
                                 <td data-label="Email" class="small text-break">@account.Email.ToLowerInvariant()</td>
                                 <td data-label="Status"><span class="badge @(account.IsSuspended ? "badge-hidden" : "badge-available")">@(account.IsSuspended ? "Suspended" : "Active")</span></td>
                                 <td class="text-end">
-                                    <form asp-action="ModerateAccount" asp-route-id="@account.Id" method="post" data-confirm="@(account.IsSuspended ? null : $"Suspend {account.DisplayName}? They will be signed out.")">
+                                    <form asp-action="ModerateAccount" asp-route-id="@account.Id" method="post" data-confirm="@(account.IsSuspended ? $"Restore {account.DisplayName}? They will be able to sign in again." : $"Suspend {account.DisplayName}? They will be signed out and cannot sign in until you restore the account.")">
                                         <button name="Suspended" value="@(account.IsSuspended ? "false" : "true")" class="btn btn-sm text-nowrap @(account.IsSuspended ? "btn-outline-primary" : "btn-outline-danger")">@(account.IsSuspended ? "Restore account" : "Suspend account")</button>
                                     </form>
                                 </td>
@@ -146,64 +176,41 @@
     }
     else if (Model.Mode == "audit")
     {
-        <div class="row g-4">
-            <div class="col-lg-4">
-                <section class="ru-card ru-card-body h-100">
-                    <h2 class="section-title">Report decisions</h2>
-                    @if (Model.Reports.Count == 0) { <p class="small text-muted-2 mb-0">None yet.</p> }
-                    else
+        @if (Model.Audit.Count == 0) { <div class="ru-card empty-state"><i class="bi bi-journal-text" aria-hidden="true"></i>Nothing has been recorded yet.</div> }
+        else
+        {
+            <div class="mb-3">
+                <label for="audit-kind" class="form-label small fw-semibold">Show</label>
+                <select id="audit-kind" class="form-select audit-filter" data-filter-rows="#audit-rows">
+                    <option value="">Everything (@Model.Audit.Count)</option>
+                    @foreach (var (kind, label) in new[] { ("Report", "Report decisions"), ("Account", "Account actions"), ("Request", "Request changes") })
                     {
-                        <ul class="timeline">
-                            @foreach (var report in Model.Reports)
-                            {
-                                <li>
-                                    <h3 class="timeline-title">Report #@report.Id &middot; @report.Status</h3>
-                                    <div>@ListingTitle(report.ListingId)</div>
-                                    <div class="text-muted-2 text-break">@report.Reason</div>
-                                    @if (report.ReviewedAtUtc is DateTime reviewed) { <div class="small text-muted-2">@Name(report.ReviewedBy) &middot; @Ui.CampusTime(reviewed)</div> }
-                                </li>
-                            }
-                        </ul>
+                        <option value="@kind">@label (@Model.Audit.Count(x => x.Kind == kind))</option>
                     }
-                </section>
+                </select>
             </div>
-            <div class="col-lg-4">
-                <section class="ru-card ru-card-body h-100">
-                    <h2 class="section-title">Account actions</h2>
-                    @if (Model.AccountAudit.Count == 0) { <p class="small text-muted-2 mb-0">None yet.</p> }
-                    else
-                    {
-                        <ul class="timeline">
-                            @foreach (var action in Model.AccountAudit)
-                            {
-                                <li>
-                                    <h3 class="timeline-title">@(action.Suspended ? "Account suspended" : "Account restored")</h3>
-                                    <div title="@action.AccountId">@Name(action.AccountId)</div>
-                                    <div class="small text-muted-2"><span title="@action.AdminId">@Name(action.AdminId)</span> &middot; @Ui.CampusTime(action.CreatedAtUtc)</div>
-                                </li>
-                            }
-                        </ul>
-                    }
-                </section>
+            <div class="ru-card table-responsive">
+                <table class="table table-ru table-responsive-stack">
+                    <thead><tr><th scope="col">Date and time</th><th scope="col">Type</th><th scope="col">Action</th><th scope="col">Listing or account</th><th scope="col">Details</th><th scope="col">Done by</th></tr></thead>
+                    <tbody id="audit-rows">
+                        @foreach (var row in Model.Audit)
+                        {
+                            <tr class="record" data-kind="@row.Kind">
+                                <td data-label="Date and time" class="small text-nowrap">@Ui.CampusTime(row.AtUtc)</td>
+                                <td data-label="Type"><span class="badge badge-type">@row.Kind</span></td>
+                                <td data-label="Action" class="fw-semibold">@row.Action</td>
+                                <td data-label="Listing or account" class="text-break">@row.Subject</td>
+                                <td data-label="Details" class="small report-reason">@(row.Detail ?? "None")</td>
+                                <td data-label="Done by" class="small">@row.Actor</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
             </div>
-            <div class="col-lg-4">
-                <section class="ru-card ru-card-body h-100">
-                    <h2 class="section-title">Request changes</h2>
-                    @if (Model.RequestAudit.Count == 0) { <p class="small text-muted-2 mb-0">None yet.</p> }
-                    else
-                    {
-                        <ul class="timeline">
-                            @foreach (var action in Model.RequestAudit)
-                            {
-                                <li>
-                                    <h3 class="timeline-title">Request #@action.RequestId &middot; @action.Status</h3>
-                                    <div class="small text-muted-2"><span title="@action.ActorId">@Name(action.ActorId)</span> &middot; @Ui.CampusTime(action.CreatedAtUtc)</div>
-                                </li>
-                            }
-                        </ul>
-                    }
-                </section>
-            </div>
-        </div>
+        }
     }
 </div>
+@if (Model.Mode == "dashboard")
+{
+    @section Scripts { <partial name="_ChartScripts" /> }
+}

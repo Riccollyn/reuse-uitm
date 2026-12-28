@@ -12,7 +12,6 @@ async function page() {
   const context = await browser.newContext({ baseURL })
   const result = await context.newPage()
   result.setDefaultTimeout(7000)
-  result.on('dialog', dialog => dialog.accept())
   return result
 }
 
@@ -53,9 +52,12 @@ async function publish(browserPage, type, label = type) {
   return Number((await link.getAttribute('href')).split('/').at(-1))
 }
 
-const card = (browserPage, id) => browserPage.locator('.record').filter({
-  has: browserPage.getByRole('heading', { name: new RegExp(`listing #${id}$`) }),
-})
+const card = (browserPage, id) => browserPage.locator(`.record[data-listing="${id}"]`)
+
+// Confirmation dialogs: check that nothing is sent until the person agrees.
+async function confirm(browserPage) {
+  await browserPage.locator('.swal2-popup .swal2-confirm').click()
+}
 
 try {
   const visitor = await page()
@@ -63,6 +65,10 @@ try {
   await visitor.waitForURL('**/account?**')
   const csrfResponse = await visitor.request.post('/account/login', { form: { Email: 'wrong@example.com', Password: password } })
   assert.equal(csrfResponse.status(), 400)
+  assert.equal((await visitor.goto('/items/999999999')).status(), 404)
+  await visitor.getByRole('heading', { name: "We can't find that page" }).waitFor()
+  await visitor.goto('/items')
+  await visitor.getByRole('navigation').getByRole('link', { name: 'Register Account' }).waitFor()
   const owner = await student('owner')
   const requester = await student('requester')
   await requester.goto('/admin')
@@ -85,6 +91,7 @@ try {
     await requester.getByRole('button', { name: 'Request item' }).click()
     await requester.getByRole('status').filter({ hasText: 'Request submitted' }).waitFor()
     await owner.goto('/requests/pending')
+    await card(owner, id).getByRole('button', { name: 'Approve', exact: true }).click()
     await card(owner, id).getByLabel('Collection plan').fill('Campus library')
     await card(owner, id).getByLabel('Collection date and time (MYT)').fill(new Date(run + 86400000).toISOString().slice(0, 16))
     if (type === 'Borrow') {
@@ -96,13 +103,18 @@ try {
     await card(requester, id).getByRole('button', { name: 'Accept collection plan' }).click()
     await owner.reload()
     await card(owner, id).getByRole('button', { name: 'Confirm handover' }).click()
+    await confirm(owner)
     await card(owner, id).getByText('Handover confirmed. Waiting for the other participant.').waitFor()
     await requester.reload()
     await card(requester, id).getByRole('button', { name: 'Confirm handover' }).click()
+    await confirm(requester)
     if (type === 'Borrow') {
       await card(requester, id).getByRole('button', { name: 'Submit return' }).click()
+      await confirm(requester)
+      await card(requester, id).getByText('Returned', { exact: true }).waitFor()
       await owner.reload()
       await card(owner, id).getByRole('button', { name: 'Confirm return' }).click()
+      await confirm(owner)
       await card(owner, id).getByText('Completed', { exact: true }).waitFor()
     } else await card(requester, id).getByText('Completed', { exact: true }).waitFor()
     for (const participant of [requester, owner]) {
@@ -113,11 +125,13 @@ try {
     }
     await owner.goto('/items/' + id + '/edit')
     await owner.getByRole('button', { name: 'Withdraw listing' }).click()
+    await confirm(owner)
     await owner.waitForURL('**/items')
     assert.equal((await owner.request.get('/items/' + id)).status(), 404)
   }
   await requester.goto('/sustainability')
   await requester.getByRole('heading', { name: 'My completed transactions' }).waitFor()
+  assert.equal(await requester.locator('canvas[data-chart]').count(), 4)
 
   const admin = await page()
   await signIn(admin, process.env.REUSE_TEST_ADMIN ?? 'admin', process.env.REUSE_TEST_ADMIN_PASSWORD ?? 'Razor-admin-test-2026', true)
@@ -131,16 +145,22 @@ try {
   await report.getByRole('link', { name: 'Review report' }).click()
   await admin.getByRole('heading', { name: 'Report Review' }).waitFor()
   await admin.getByRole('button', { name: 'Hide listing' }).click()
+  await confirm(admin)
   await report.getByText('Hidden', { exact: true }).waitFor()
   await admin.goto('/admin/users')
   const account = admin.locator('.record').filter({ hasText: `Razor requester ${run}` })
   await account.getByRole('button', { name: 'Suspend account' }).click()
+  await admin.getByRole('button', { name: 'Go back' }).click()
+  assert.equal((await requester.request.get('/api/account/me')).status(), 200)
+  await account.getByRole('button', { name: 'Suspend account' }).click()
+  await confirm(admin)
   await account.getByRole('button', { name: 'Restore account' }).waitFor()
   assert.equal((await requester.request.get('/api/account/me')).status(), 401)
   await account.getByRole('button', { name: 'Restore account' }).click()
+  await confirm(admin)
   await account.getByRole('button', { name: 'Suspend account' }).waitFor()
   await admin.goto('/admin/audit')
-  await admin.getByRole('heading', { name: 'Account restored', exact: true }).first().waitFor()
+  await admin.getByRole('row').filter({ hasText: `Razor requester ${run}` }).filter({ hasText: 'Account restored' }).waitFor()
   await admin.getByText(`Razor moderation check ${run}`, { exact: true }).waitFor()
   console.log('Razor browser acceptance passed for account access, publishing, borrowing, donation, exchange, ratings, withdrawal, sustainability, and admin moderation.')
 } finally {

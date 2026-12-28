@@ -1,0 +1,28 @@
+@model ErrorController.ErrorPage
+@{
+    ViewData["FullWidth"] = true;
+    ViewData["Bare"] = true;
+    var (title, text, icon) = Model.Code switch
+    {
+        404 => ("We can't find that page", "The item may have been withdrawn, or the link may be wrong.", "bi-search"),
+        403 => ("You don't have access to that page", "Sign in with an account that can open it.", "bi-shield-lock"),
+        429 => ("Too many attempts", "Wait one minute, then try again.", "bi-hourglass-split"),
+        400 => ("That request didn't go through", "The page may have been open for too long. Go back, refresh it and try again.", "bi-arrow-clockwise"),
+        413 => ("That file is too large", "Choose a photo of 5 MB or less.", "bi-image"),
+        _ => ("Something went wrong on our side", "Nothing you entered caused this. The server may be busy or restarting, so wait a moment and try again.", "bi-cloud-slash")
+    };
+    ViewData["Title"] = title;
+    var retry = Model.Code is not (403 or 404);
+}
+<div class="container">
+    <div class="ru-card empty-state error-card">
+        <i class="bi @icon" aria-hidden="true"></i>
+        <h1 class="h4">@title</h1>
+        <p class="mb-4">@text</p>
+        <div class="d-flex flex-wrap justify-content-center gap-2">
+            @if (retry) { <a class="btn btn-primary" href="@Model.RetryUrl">Try again</a> }
+            <a class="btn @(retry ? "btn-soft" : "btn-primary")" href="/">Go to the home page</a>
+        </div>
+        <p class="small mt-4 mb-0">Error code @Model.Code</p>
+    </div>
+</div>

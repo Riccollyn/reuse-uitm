@@ -1,43 +1,23 @@
-@model DashboardController.SustainabilityResult
+@model WorkspaceController.SustainabilityPage
 @{
     ViewData["Title"] = "Share academic items across campus";
-    ViewData["FullWidth"] = true;
 }
-<section class="hero py-5 mb-5">
-    <div class="container py-lg-4">
-        <div class="row align-items-center g-4">
-            <div class="col-lg-7">
-                <img class="hero-logo mb-3" src="~/img/brand/logo-light-2x.png" alt="" width="197" height="92" />
-                <h1 class="mb-3">Borrow, donate and exchange academic items with fellow UiTM students.</h1>
-                <p class="lead mb-4">Textbooks, scientific calculators, lab coats and convocation robes deserve a second semester. Find what you need, or give what you no longer use, in one place.</p>
-                <div class="d-flex flex-wrap gap-2">
-                    <a class="btn btn-light btn-lg" href="/items">Browse items</a>
-                    <a class="btn btn-outline-light btn-lg" href="/account/register">Create a free account</a>
-                </div>
-            </div>
-            <div class="col-lg-5">
-                <div class="bg-white text-dark rounded-4 p-4 shadow">
-                    <div class="small text-muted-2 mb-2">Campus reuse so far</div>
-                    <div class="row g-3 text-center">
-                        <div class="col-4"><div class="fs-3 fw-bold">@Model.Borrowings</div><div class="small text-muted-2">Borrowed</div></div>
-                        <div class="col-4"><div class="fs-3 fw-bold">@Model.Donations</div><div class="small text-muted-2">Donated</div></div>
-                        <div class="col-4"><div class="fs-3 fw-bold">@Model.Exchanges</div><div class="small text-muted-2">Exchanged</div></div>
-                    </div>
-                    <hr />
-                    <div class="d-flex justify-content-between align-items-center">
-                        <span class="small text-muted-2">Estimated savings</span>
-                        <span class="fs-4 fw-bold text-primary">@Ui.Money(Model.EstimatedSavingsRm)</span>
-                    </div>
-                    @if (Model.Demo.ItemsReused > 0)
-                    {
-                        <div class="small mt-2"><span class="badge badge-demo">Demo</span> Sample records are excluded from these figures.</div>
-                    }
-                </div>
-            </div>
+<div class="container pt-4">
+    <section class="hero hero-compact mb-4">
+        <h1>Borrow, donate and exchange academic items with fellow UiTM students.</h1>
+        <p class="lead">Every item reused is one less bought and one less thrown away.</p>
+        <div class="d-flex flex-wrap gap-2">
+            <a class="btn btn-light" href="/items">See the item list</a>
+            <a class="btn btn-outline-light" href="/account/register">Register account</a>
         </div>
-    </div>
-</section>
-<div class="container">
+    </section>
+    <section class="mb-5" aria-labelledby="dashboard-title">
+        <h2 class="h4 mb-1" id="dashboard-title">Sustainability Dashboard</h2>
+        <p class="text-muted-2 small mb-3">What the campus has kept in use, and an estimate of what students saved.</p>
+        <partial name="_ReuseStats" model="Model.Campus" />
+        <div class="my-3"><partial name="_ReuseCharts" model='("Campus activity", Model.Campus, Model.CampusTrend)' /></div>
+        <partial name="_ReuseNotes" model="Model.Campus" />
+    </section>
     <h2 class="h4 text-center mb-4">How it works</h2>
     <div class="row g-4 mb-5">
         @foreach (var (icon, title, text) in new[]
@@ -89,10 +69,11 @@
             <div class="col-md-4 text-center"><img src="~/img/brand/sdg12.jpg" alt="UN Sustainable Development Goal 12: Responsible Consumption and Production" loading="lazy" width="399" height="304" /></div>
             <div class="col-md-8">
                 <h2 id="sdg-title" class="h5 mb-2">Every reuse keeps an item out of the bin</h2>
-                <p class="text-muted-2 mb-3">ReUse@@UiTM supports SDG 12. The <a href="/sustainability">sustainability dashboard</a> shows how many items were reused and an estimate of what students saved.</p>
+                <p class="text-muted-2 mb-3">ReUse@@UiTM supports SDG 12. Its aim is to use less and throw away less, and sharing what we already own does both.</p>
                 <p class="mb-3 text-muted-2 small">It is a non-commercial student community with no payments. Items change hands on campus, and both sides can leave a rating.</p>
                 <a class="btn btn-primary" href="/account/register">Join now</a>
             </div>
         </div>
     </section>
 </div>
+@section Scripts { <partial name="_ChartScripts" /> }

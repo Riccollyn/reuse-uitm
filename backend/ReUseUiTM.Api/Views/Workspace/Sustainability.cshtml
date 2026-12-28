@@ -2,17 +2,19 @@
 @{ ViewData["Title"] = "Sustainability Dashboard"; }
 <div class="container">
     <div class="page-header"><h1>Sustainability Dashboard</h1><p>What the campus has kept in use, and an estimate of what students saved.</p></div>
-    @if (Model.Personal is { } personal && !User.IsInRole("Admin"))
+    @if (Model.Personal is { } personal && Model.PersonalTrend is { } personalTrend)
     {
-        <section class="mb-4"><h2 class="section-title">My completed transactions</h2><partial name="_ReuseStats" model="personal" /></section>
+        <section class="mb-5">
+            <h2 class="section-title">My completed transactions</h2>
+            <partial name="_ReuseStats" model="personal" />
+            <div class="mt-3"><partial name="_ReuseCharts" model='("My completed transactions", personal, personalTrend)' /></div>
+        </section>
     }
-    <section class="mb-4"><h2 class="section-title">Campus activity</h2><partial name="_ReuseStats" model="Model.Campus" /></section>
-    @if (Model.Campus.Demo.ItemsReused > 0)
-    {
-        <div class="alert alert-warning small" role="note">
-            <span class="badge badge-demo me-1">Demonstration data</span>
-            Not included above: @Model.Campus.Demo.ItemsReused sample items reused, with estimated sample savings of @Ui.Money(Model.Campus.Demo.EstimatedSavingsRm).
-        </div>
-    }
-    <p class="small text-muted-2"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Savings use the values owners entered for items in completed transactions. Items without a value are left out.</p>
+    <section class="mb-4">
+        <h2 class="section-title">Campus activity</h2>
+        <partial name="_ReuseStats" model="Model.Campus" />
+        <div class="mt-3"><partial name="_ReuseCharts" model='("Campus activity", Model.Campus, Model.CampusTrend)' /></div>
+    </section>
+    <partial name="_ReuseNotes" model="Model.Campus" />
 </div>
+@section Scripts { <partial name="_ChartScripts" /> }

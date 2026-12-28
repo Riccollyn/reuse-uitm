@@ -1,6 +1,7 @@
 @model ItemListing
 @{
     var own = Model.OwnerId is Guid owner && User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value == owner.ToString();
+    var rating = Model.OwnerId is Guid rated ? (ViewData["Ratings"] as Dictionary<Guid, CatalogueService.OwnerRating>)?.GetValueOrDefault(rated) : null;
 }
 <article class="ru-card item-card">
     <div class="item-photo">
@@ -15,6 +16,7 @@
         <h2 class="item-title"><a asp-controller="Catalogue" asp-action="Details" asp-route-id="@Model.Id">@Model.Title</a></h2>
         <div class="item-meta">@Model.Category &middot; @Model.Condition</div>
         <div class="item-meta mt-1 mb-3">
+            @if (rating is not null) { <span title="Rated by @rating.Count @(rating.Count == 1 ? "student" : "students")"><i class="bi bi-star-fill text-amber" aria-hidden="true"></i><span class="visually-hidden">Rating</span> @rating.Average.ToString("0.#") &middot;</span> }
             @Model.OwnerName &middot; @Model.Campus
             @if (Model.EstimatedValueRm is > 0 and var value) { <text>&middot; Saves ~@Ui.Money(value)</text> }
         </div>

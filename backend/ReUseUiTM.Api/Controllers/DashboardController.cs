@@ -7,7 +7,7 @@ using ReUseUiTM.Infrastructure;
 namespace ReUseUiTM.Api.Controllers;
 
 [ApiController, Route("api/dashboard")]
-public sealed class DashboardController(ReUseDbContext db) : ControllerBase
+public sealed class DashboardController(ReUseDbContext db, IConfiguration configuration) : ControllerBase
 {
     [HttpGet("sustainability")]
     public Task<SustainabilityResult> Sustainability(CancellationToken ct) =>
@@ -47,8 +47,12 @@ public sealed class DashboardController(ReUseDbContext db) : ControllerBase
     public sealed record AdminTotals(int OpenReports, int CampusListings, int StudentMembers);
 
     [Authorize(Roles = "Admin"), HttpGet("admin")]
-    public async Task<AdminTotals> Admin(CancellationToken ct) => new(
-        await db.ListingReports.CountAsync(report => report.Status == "Open", ct),
-        await db.Listings.CountAsync(ct),
-        await db.Accounts.CountAsync(ct));
+    public async Task<AdminTotals> Admin(CancellationToken ct)
+    {
+        var adminEmail = configuration["Admin:Email"]?.Trim().ToUpperInvariant();
+        return new(
+            await db.ListingReports.CountAsync(report => report.Status == "Open", ct),
+            await db.Listings.CountAsync(ct),
+            await db.Accounts.CountAsync(account => account.Email != adminEmail, ct));
+    }
 }

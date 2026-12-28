@@ -1,0 +1,13 @@
+@model (SharingRequest Row, WorkspaceController.ListingSummary? Listing)
+<div class="d-flex align-items-center gap-3 text-start">
+    @if (Model.Listing is { IsVisible: true }) { <img class="thumb" src="@Model.Listing.ImageUrl" alt="" /> }
+    else { <span class="thumb thumb-empty"><i class="bi bi-image" aria-hidden="true"></i></span> }
+    <div>
+        <div class="fw-semibold">
+            @if (Model.Listing is { IsVisible: true }) { <a class="text-reset" href="/items/@Model.Row.ListingId">@Model.Listing.Title</a> }
+            else { @(Model.Listing?.Title ?? "Removed listing") }
+        </div>
+        <span class="badge badge-type"><i class="bi @Ui.TypeIcon(Model.Row.SharingType) me-1" aria-hidden="true"></i>@Model.Row.SharingType</span>
+        @if (Model.Row.IsDemo) { <span class="badge badge-demo">Demo</span> }
+    </div>
+</div>

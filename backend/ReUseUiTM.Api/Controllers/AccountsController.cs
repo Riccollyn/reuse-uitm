@@ -28,7 +28,11 @@ public sealed class AccountsController(ReUseDbContext db, IPasswordHasher<Studen
         var account = new StudentAccount { Id = Guid.NewGuid(), Email = email, DisplayName = input.DisplayName.Trim() };
         account.PasswordHash = passwords.HashPassword(account, input.Password);
         db.Accounts.Add(account);
-        await db.SaveChangesAsync(ct);
+        try { await db.SaveChangesAsync(ct); }
+        catch (DbUpdateException exception) when (exception.InnerException is MySql.Data.MySqlClient.MySqlException { Number: 1062 })
+        {
+            return Conflict(new { message = "An account already uses that email." });
+        }
         return NoContent();
     }
 
@@ -42,8 +46,11 @@ public sealed class AccountsController(ReUseDbContext db, IPasswordHasher<Studen
         if (localAdmin) email = AdminEmail!;
         else if (!new EmailAddressAttribute().IsValid(email)) return Unauthorized();
         var account = await db.Accounts.SingleOrDefaultAsync(account => account.Email == email, ct);
-        if (account is null || account.IsSuspended || passwords.VerifyHashedPassword(account, localAdmin ? localHash! : account.PasswordHash, input.Password) == PasswordVerificationResult.Failed)
+        if (account is null || passwords.VerifyHashedPassword(account, localAdmin ? localHash! : account.PasswordHash, input.Password) == PasswordVerificationResult.Failed)
             return Unauthorized();
+        // Only someone with the right password learns that the account is suspended.
+        if (account.IsSuspended)
+            return Unauthorized(new { message = "This account is suspended. Contact an administrator to restore it." });
 
         var role = "Student";
         if (localAdmin || (email == AdminEmail && configuration["Admin:PasswordHash"] is { Length: > 0 } adminHash &&

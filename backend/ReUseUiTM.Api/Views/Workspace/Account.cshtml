@@ -1,6 +1,7 @@
 @{
     ViewData["Title"] = "Account";
     ViewData["FullWidth"] = true;
+    var email = TempData["Email"] as string;
 }
 <div class="container">
 @if (User.Identity?.IsAuthenticated == true)
@@ -29,11 +30,14 @@ else
                 <form asp-action="SignIn" method="post" class="ru-card ru-card-body">
                     <div class="mb-3">
                         <label for="Email" class="form-label fw-semibold">Email or username</label>
-                        <input id="Email" name="Email" class="form-control" required maxlength="254" autocomplete="username" />
+                        <input id="Email" name="Email" value="@email" class="form-control" required maxlength="254" autocomplete="username" autofocus="@(email is null)" />
                     </div>
                     <div class="mb-4">
                         <label for="Password" class="form-label fw-semibold">Password</label>
-                        <input id="Password" name="Password" type="password" class="form-control" required maxlength="128" autocomplete="current-password" />
+                        <div class="password-field">
+                            <input id="Password" name="Password" type="password" class="form-control" required maxlength="128" autocomplete="current-password" autofocus="@(email is not null)" />
+                            <button type="button" class="btn" data-show-password="Password" aria-pressed="false" aria-label="Show password"><i class="bi bi-eye" aria-hidden="true"></i></button>
+                        </div>
                     </div>
                     <button class="btn btn-primary btn-lg w-100">Sign in</button>
                 </form>

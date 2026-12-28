@@ -51,6 +51,22 @@ public sealed class CatalogueService(ReUseDbContext db, GeminiSearch gemini)
         return new(items, total, false, filters, noSemanticMatches);
     }
 
+    public sealed record OwnerRating(double Average, int Count);
+
+    /// <summary>Average rating each owner has received, as an owner or as a requester. Unrated owners are left out.</summary>
+    public async Task<Dictionary<Guid, OwnerRating>> OwnerRatings(IEnumerable<ItemListing> items, CancellationToken ct)
+    {
+        var owners = items.Where(x => x.OwnerId != null).Select(x => x.OwnerId!.Value).Distinct().ToList();
+        if (owners.Count == 0) return [];
+        var completed = db.SharingRequests.AsNoTracking().Where(x => x.Status == "Completed" && !x.IsDemo);
+        var received = await completed.Where(x => owners.Contains(x.OwnerId) && x.Rating != null)
+            .Select(x => new { Account = x.OwnerId, Score = x.Rating!.Value }).ToListAsync(ct);
+        received.AddRange(await completed.Where(x => owners.Contains(x.RequesterId) && x.OwnerRating != null)
+            .Select(x => new { Account = x.RequesterId, Score = x.OwnerRating!.Value }).ToListAsync(ct));
+        return received.GroupBy(x => x.Account)
+            .ToDictionary(x => x.Key, x => new OwnerRating(x.Average(row => row.Score), x.Count()));
+    }
+
     public Task<ItemListing?> Find(int id, CancellationToken ct) =>
         db.Listings.AsNoTracking().SingleOrDefaultAsync(item => item.Id == id, ct);
 }
