@@ -7,17 +7,15 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.DataProtection;
 using System.Security.Cryptography.X509Certificates;
 using ReUseUiTM.Core;
-using MySql.Data.MySqlClient;
 using MySql.EntityFrameworkCore.Extensions;
 var builder=WebApplication.CreateBuilder(args);builder.Services.AddControllersWithViews().AddControllersAsServices();builder.Services.AddOpenApi();builder.Services.AddCors(o=>o.AddDefaultPolicy(p=>p.WithOrigins("http://localhost:5173").AllowAnyHeader().AllowAnyMethod()));
 if(builder.Configuration.GetValue<bool>("Database:UseInMemory"))builder.Services.AddDbContext<ReUseDbContext>(o=>o.UseInMemoryDatabase("ReUseUiTM"));else
 {
-    // Hosted databases restart and drop idle connections. Keep connections alive and retry short outages.
-    var connection = new MySqlConnectionStringBuilder(builder.Configuration.GetConnectionString("MySql")!);
-    if (connection.Keepalive == 0) connection.Keepalive = 30;
+    // Hosted databases restart and drop idle connections, so retry short outages.
+    // Do not set Keepalive in the connection string: MySql.Data only supports it on Windows and cannot connect on Linux.
     // Too many connections, host unreachable, server gone, connection lost: the provider does not retry these by itself.
     int[] cannotConnect = [1040, 1042, 2006, 2013];
-    builder.Services.AddDbContext<ReUseDbContext>(o => o.UseMySQL(connection.ConnectionString,
+    builder.Services.AddDbContext<ReUseDbContext>(o => o.UseMySQL(builder.Configuration.GetConnectionString("MySql")!,
         mysql => mysql.EnableRetryOnFailure(4, TimeSpan.FromSeconds(3), cannotConnect)));
 }
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(options =>
