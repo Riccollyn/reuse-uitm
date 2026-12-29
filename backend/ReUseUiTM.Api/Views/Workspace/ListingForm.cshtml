@@ -1,41 +1,109 @@
-@model ReUseUiTM.Api.Controllers.WorkspaceController.ListingForm
+@model WorkspaceController.ListingForm
 @{
     var item = Model.Listing;
     ViewData["Title"] = item is null ? "Create Item" : "Edit listing";
+    var selectedType = item?.SharingType ?? "Borrow";
 }
-<h1>@ViewData["Title"]</h1>
-<form asp-action="@(item is null ? "Publish" : "SaveListing")" asp-route-id="@item?.Id" method="post" enctype="multipart/form-data">
-    <label>Title <input name="Title" value="@item?.Title" required maxlength="150" /></label>
-    <label>Description <textarea name="Description" maxlength="2000">@item?.Description</textarea></label>
-    <label>Category <select name="Category">
-        @foreach (var category in ReUseUiTM.Core.ListingCategories.All)
-        { <option selected="@(ReUseUiTM.Core.ListingCategories.Canonicalize(item?.Category) == category)">@category</option> }
-    </select></label>
-    <label>Condition <select name="Condition" required>
-        <option value="">Select condition</option>
-        @foreach (var condition in ReUseUiTM.Core.ListingConditions.All)
+<div class="container">
+    <div class="page-header">
+        <a href="@(item is null ? "/items" : $"/items/{item.Id}")" class="small text-decoration-none d-inline-block mb-2"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>@(item is null ? "Back to browsing" : "View listing")</a>
+        <h1>@ViewData["Title"]</h1>
+        <p>@(item is null ? "Your item appears in the catalogue as soon as you save it." : "Changes appear in the catalogue as soon as you save them.")</p>
+    </div>
+    <div class="row g-4">
+        <form class="@(item is null ? "col-12" : "col-lg-7")" asp-action="@(item is null ? "Publish" : "SaveListing")" asp-route-id="@item?.Id" method="post" enctype="multipart/form-data">
+            <div class="row g-4">
+                <div class="@(item is null ? "col-lg-7" : "col-12")">
+                    <div class="ru-card ru-card-body">
+                        <div class="mb-3">
+                            <label for="Title" class="form-label fw-semibold">Title</label>
+                            <input id="Title" name="Title" value="@item?.Title" class="form-control" required maxlength="150" placeholder="e.g. Casio fx-570EX Scientific Calculator" />
+                        </div>
+                        <div class="mb-3">
+                            <label for="Description" class="form-label fw-semibold">Description</label>
+                            <textarea id="Description" name="Description" class="form-control" rows="4" maxlength="2000" placeholder="Edition, size, what's included, any marks or damage...">@item?.Description</textarea>
+                        </div>
+                        <div class="row g-3">
+                            <div class="col-sm-6">
+                                <label for="Category" class="form-label fw-semibold">Category</label>
+                                <select id="Category" name="Category" class="form-select">
+                                    @foreach (var category in ListingCategories.All)
+                                    {
+                                        <option selected="@(ListingCategories.Canonicalize(item?.Category) == category)">@category</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-sm-6">
+                                <label for="Condition" class="form-label fw-semibold">Condition</label>
+                                <select id="Condition" name="Condition" class="form-select" required>
+                                    <option value="">Select condition</option>
+                                    @foreach (var condition in ListingConditions.All)
+                                    {
+                                        <option value="@condition" selected="@(condition == ListingConditions.LabelFor(item?.Condition))">@condition</option>
+                                    }
+                                </select>
+                            </div>
+                        </div>
+                        <fieldset class="mt-3">
+                            <legend class="form-label fw-semibold fs-6">Sharing type</legend>
+                            <div class="row g-2">
+                                @foreach (var (type, text) in new[] { ("Borrow", "Lend it and get it back"), ("Donate", "Give it away for free"), ("Exchange", "Swap for another item") })
+                                {
+                                    <div class="col-sm-4">
+                                        <input type="radio" class="btn-check" name="SharingType" value="@type" id="type-@type" checked="@(type == selectedType)" required />
+                                        <label class="btn btn-outline-primary w-100 h-100 text-start" for="type-@type">
+                                            <i class="bi @Ui.TypeIcon(type) me-1" aria-hidden="true"></i><strong>@type</strong>
+                                            <span class="d-block small fw-normal">@text</span>
+                                        </label>
+                                    </div>
+                                }
+                            </div>
+                        </fieldset>
+                        <div class="row g-3 mt-0">
+                            <div class="col-sm-6">
+                                <label for="Campus" class="form-label fw-semibold">Campus</label>
+                                <input id="Campus" name="Campus" value="@(item?.Campus ?? "Shah Alam")" class="form-control" required maxlength="100" list="campuses" />
+                                <datalist id="campuses">
+                                    @foreach (var campus in new[] { "Shah Alam", "Puncak Alam", "Puncak Perdana", "Dengkil", "Sungai Buloh" }) { <option value="@campus"></option> }
+                                </datalist>
+                            </div>
+                            <div class="col-sm-6">
+                                <label for="EstimatedValueRm" class="form-label fw-semibold">Estimated value (RM)</label>
+                                <input id="EstimatedValueRm" name="EstimatedValueRm" type="number" min="0" max="999999.99" step="0.01" value="@item?.EstimatedValueRm" class="form-control" placeholder="e.g. 120.00" aria-describedby="valueHelp" />
+                                <div id="valueHelp" class="form-text">Optional. Used to estimate savings.</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                @if (item is null)
+                {
+                    <div class="col-lg-5">
+                        <div class="ru-card ru-card-body">
+                            <label for="Photo" class="form-label fw-semibold">Photo</label>
+                            <partial name="_PhotoInput" model="@((string?)null)" />
+                        </div>
+                    </div>
+                }
+            </div>
+            <div class="d-flex gap-2 justify-content-end mt-4">
+                <a href="@(item is null ? "/items" : $"/items/{item.Id}")" class="btn btn-soft btn-lg">Cancel</a>
+                <button class="btn btn-primary btn-lg"><i class="bi bi-upload me-1" aria-hidden="true"></i>Save listing</button>
+            </div>
+        </form>
+        @if (item is not null)
         {
-            <option value="@condition" selected="@(condition == ReUseUiTM.Core.ListingConditions.LabelFor(item?.Condition))">@condition</option>
+            <div class="col-lg-5">
+                <form asp-action="ReplacePhoto" asp-route-id="@item.Id" method="post" enctype="multipart/form-data" class="ru-card ru-card-body mb-4">
+                    <label for="Photo" class="form-label fw-semibold">Replacement photo</label>
+                    <partial name="_PhotoInput" model="@item.ImageUrl" />
+                    <button class="btn btn-outline-primary mt-3">Replace photo</button>
+                </form>
+                <form asp-action="Withdraw" asp-route-id="@item.Id" method="post" class="ru-card ru-card-body" data-confirm="Withdraw this listing? It will be removed from the catalogue.">
+                    <h2 class="h6">Withdraw listing</h2>
+                    <p class="small text-muted-2">Removes the item from the catalogue.</p>
+                    <button class="btn btn-outline-danger"><i class="bi bi-archive me-1" aria-hidden="true"></i>Withdraw listing</button>
+                </form>
+            </div>
         }
-    </select></label>
-    <label>Sharing type <select name="SharingType">
-        @foreach (var type in new[] { "Borrow", "Donate", "Exchange" })
-        { <option selected="@(item?.SharingType == type)">@type</option> }
-    </select></label>
-    <label>Campus <input name="Campus" value="@(item?.Campus ?? "Shah Alam")" required maxlength="100" /></label>
-    <label>Estimated value (RM) <input name="EstimatedValueRm" type="number" min="0" max="999999.99" step="0.01" value="@item?.EstimatedValueRm" /></label>
-    @if (item is null)
-    {
-        <label>Photo (JPEG, PNG or WebP, up to 5 MB) <input name="Photo" type="file" accept="image/jpeg,image/png,image/webp" required /></label>
-    }
-    <button>Save listing</button>
-</form>
-@if (item is not null)
-{
-    <form asp-action="ReplacePhoto" asp-route-id="@item.Id" method="post" enctype="multipart/form-data">
-        <label>Replacement photo <input name="Photo" type="file" accept="image/jpeg,image/png,image/webp" required /></label>
-        <button>Replace photo</button>
-    </form>
-    <form asp-action="Withdraw" asp-route-id="@item.Id" method="post"><button>Withdraw listing</button></form>
-    <a asp-controller="Catalogue" asp-action="Details" asp-route-id="@item.Id">View listing</a>
-}
+    </div>
+</div>

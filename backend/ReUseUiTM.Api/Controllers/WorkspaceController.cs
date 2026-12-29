@@ -10,7 +10,7 @@ using ReUseUiTM.Infrastructure;
 namespace ReUseUiTM.Api.Controllers;
 
 [AutoValidateAntiforgeryToken]
-public sealed class WorkspaceController(ReUseDbContext db) : Controller
+public sealed class WorkspaceController(ReUseDbContext db, ILogger<WorkspaceController> logger) : Controller
 {
     // Share the existing command rules while the API stays available to existing clients.
     private T Command<T>() where T : ControllerBase
@@ -43,8 +43,18 @@ public sealed class WorkspaceController(ReUseDbContext db) : Controller
         return LocalRedirect(location);
     }
 
+    [HttpGet("/")]
+    public async Task<IActionResult> Home(CancellationToken ct) =>
+        User.IsInRole("Admin") ? LocalRedirect("/admin")
+        : User.Identity?.IsAuthenticated == true ? LocalRedirect("/items")
+        : View(new SustainabilityPage(await Command<DashboardController>().Sustainability(ct), await Trend(null, ct), null, null));
+
     [HttpGet("/account")]
     public IActionResult Account() => View();
+
+    [HttpGet("/account/register")]
+    public IActionResult CreateAccount() =>
+        User.Identity?.IsAuthenticated == true ? LocalRedirect("/account") : View();
 
     [HttpGet("/access-denied")]
     public IActionResult AccessDenied() => View();
@@ -52,11 +62,18 @@ public sealed class WorkspaceController(ReUseDbContext db) : Controller
     [HttpPost("/account/login"), EnableRateLimiting("login")]
     public async Task<IActionResult> SignIn(AccountsController.Credentials input, CancellationToken ct)
     {
-        var result = ModelState.IsValid ? await Command<AccountsController>().Login(input, ct) : null;
+        IActionResult? result;
+        try { result = ModelState.IsValid ? await Command<AccountsController>().Login(input, ct) : null; }
+        catch (Exception exception) when (!ct.IsCancellationRequested)
+        {
+            logger.LogError(exception, "Sign-in could not be completed");
+            result = Unavailable("sign you in");
+        }
         if (result is NoContentResult)
         {
             return LocalRedirect(HttpContext.Items["ReUseSignedInRole"] as string == "Admin" ? "/admin" : "/items");
         }
+        TempData["Email"] = input.Email;
         return Finish(result, "/account", "Signed in.");
     }
 
@@ -64,9 +81,21 @@ public sealed class WorkspaceController(ReUseDbContext db) : Controller
     public async Task<IActionResult> Register(AccountsController.Registration input, string? confirmPassword, CancellationToken ct)
     {
         if (input.Password != confirmPassword) ModelState.AddModelError(nameof(confirmPassword), "Passwords do not match.");
-        var result = ModelState.IsValid ? await Command<AccountsController>().Register(input, ct) : null;
-        return Finish(result, "/account", "Account created. You can now sign in.");
+        IActionResult? result;
+        try { result = ModelState.IsValid ? await Command<AccountsController>().Register(input, ct) : null; }
+        catch (Exception exception) when (!ct.IsCancellationRequested)
+        {
+            logger.LogError(exception, "Registration could not be completed");
+            result = Unavailable("create your account");
+        }
+        // Keep what was typed: the form is shown again after a problem, and sign-in needs the email.
+        TempData["Email"] = input.Email;
+        if (result is not NoContentResult) TempData["DisplayName"] = input.DisplayName;
+        return Finish(result, result is NoContentResult ? "/account" : "/account/register", "Account created. You can now sign in.");
     }
+
+    private ObjectResult Unavailable(string action) => StatusCode(StatusCodes.Status503ServiceUnavailable,
+        new { message = $"We could not {action} because the server is not responding. Try again in a minute." });
 
     [Authorize, HttpPost("/account/logout")]
     public async Task<IActionResult> SignOutAccount()
@@ -129,7 +158,9 @@ public sealed class WorkspaceController(ReUseDbContext db) : Controller
         var rows = await Command<RequestsController>().List(ct);
         var filtered = rows.Where(row => mode == "incoming" ? row.OwnerId == AccountId :
             mode == "outgoing" ? row.RequesterId == AccountId : row.Status == "Completed").ToList();
-        return View(new RequestPage(AccountId, mode, filtered));
+        return View(mode == "feedback" ? "Feedback" : "Requests", new RequestPage(AccountId, mode, filtered,
+            await Listings(filtered.SelectMany(row => new[] { row.ListingId, row.OfferedItemId ?? row.ListingId }), ct),
+            await Names(filtered.SelectMany(row => new[] { row.OwnerId, row.RequesterId }), ct)));
     }
 
     [Authorize(Roles = "Student"), HttpPost("/requests/{id:int}/status")]
@@ -152,8 +183,9 @@ public sealed class WorkspaceController(ReUseDbContext db) : Controller
     {
         var controller = Command<DashboardController>();
         var campus = await controller.Sustainability(ct);
-        var personal = User.Identity?.IsAuthenticated == true ? await controller.PersonalSustainability(ct) : null;
-        return View(new SustainabilityPage(campus, personal));
+        var student = User.IsInRole("Student");
+        return View(new SustainabilityPage(campus, await Trend(null, ct),
+            student ? await controller.PersonalSustainability(ct) : null, student ? await Trend(AccountId, ct) : null));
     }
 
     [Authorize(Roles = "Student"), HttpPost("/reports")]
@@ -165,14 +197,72 @@ public sealed class WorkspaceController(ReUseDbContext db) : Controller
     public async Task<IActionResult> Admin(CancellationToken ct)
     {
         var mode = Request.Path.Value switch { "/admin/reports" => "reports", "/admin/users" => "users", "/admin/audit" => "audit", _ => "dashboard" };
-        var reports = Command<ReportsController>();
-        var accounts = Command<AdminAccountsController>();
-        return View(new AdminPage(mode,
-            mode == "dashboard" ? await Command<DashboardController>().Admin(ct) : null,
-            mode == "reports" ? await reports.List(ct) : mode == "audit" ? await reports.Audit(ct) : [],
-            mode == "users" ? await accounts.List(ct) : [],
-            mode == "audit" ? await accounts.Audit(ct) : [],
-            mode == "audit" ? await reports.RequestAudit(ct) : []));
+        if (mode == "dashboard")
+        {
+            var dashboard = Command<DashboardController>();
+            var campuses = await db.Listings.GroupBy(x => x.Campus).Select(x => new { x.Key, Count = x.Count() }).ToListAsync(ct);
+            return View(new AdminPage(mode)
+            {
+                Metrics = await dashboard.Admin(ct),
+                Sustainability = new(await dashboard.Sustainability(ct), await Trend(null, ct), null, null),
+                Audit = await AuditRows(5, false, ct),
+                CampusTotals = campuses.OrderByDescending(x => x.Count).ThenBy(x => x.Key).Select(x => new CampusTotal(x.Key, x.Count)).ToList()
+            });
+        }
+        if (mode == "users") return View(new AdminPage(mode) { Accounts = await Command<AdminAccountsController>().List(ct) });
+        if (mode == "audit") return View(new AdminPage(mode) { Audit = await AuditRows(null, true, ct) });
+        var reports = await Command<ReportsController>().List(ct);
+        return View(new AdminPage(mode)
+        {
+            Reports = reports,
+            Listings = await Listings(reports.Select(x => x.ListingId), ct),
+            Names = await Names(ReportPeople(reports), ct)
+        });
+    }
+
+    /// <summary>Report decisions, account actions and (optionally) request changes in one list, newest first.</summary>
+    private async Task<List<AuditRow>> AuditRows(int? limit, bool includeRequests, CancellationToken ct)
+    {
+        IQueryable<T> Limit<T>(IQueryable<T> query) => limit is int count ? query.Take(count) : query;
+        var reports = await Limit(db.ListingReports.AsNoTracking().Where(x => x.ReviewedAtUtc != null)
+            .OrderByDescending(x => x.ReviewedAtUtc)).ToListAsync(ct);
+        var accounts = await Limit(db.AccountModerationEvents.AsNoTracking().OrderByDescending(x => x.CreatedAtUtc)).ToListAsync(ct);
+        var changes = includeRequests
+            ? await Limit(from entry in db.RequestAuditEntries.AsNoTracking()
+                          join request in db.SharingRequests on entry.RequestId equals request.Id
+                          orderby entry.CreatedAtUtc descending
+                          select new { entry.CreatedAtUtc, entry.Status, entry.ActorId, request.ListingId, request.SharingType }).ToListAsync(ct)
+            : [];
+        var listings = await Listings(reports.Select(x => x.ListingId).Concat(changes.Select(x => x.ListingId)), ct);
+        var names = await Names(ReportPeople(reports).Concat(accounts.SelectMany(x => new[] { x.AccountId, x.AdminId }))
+            .Concat(changes.Select(x => x.ActorId)), ct);
+        string Title(int id) => listings.GetValueOrDefault(id)?.Title ?? "Removed listing";
+        string Name(Guid? id) => names.GetValueOrDefault(id ?? Guid.Empty) ?? "Unknown account";
+        var rows = reports.Select(x => new AuditRow(x.ReviewedAtUtc!.Value, "Report",
+                x.Status == "Hidden" ? "Listing hidden" : "Report dismissed", Title(x.ListingId), x.Reason, Name(x.ReviewedBy)))
+            .Concat(accounts.Select(x => new AuditRow(x.CreatedAtUtc, "Account",
+                x.Suspended ? "Account suspended" : "Account restored", Name(x.AccountId), null, Name(x.AdminId))))
+            .Concat(changes.Select(x => new AuditRow(x.CreatedAtUtc, "Request", x.Status, Title(x.ListingId),
+                $"{x.SharingType} request", Name(x.ActorId))))
+            .OrderByDescending(x => x.AtUtc);
+        return (limit is int most ? rows.Take(most) : rows).ToList();
+    }
+
+    /// <summary>Completed transactions for each of the last six campus months, oldest first.</summary>
+    private async Task<List<MonthTotal>> Trend(Guid? account, CancellationToken ct)
+    {
+        var today = DateTime.UtcNow.AddHours(8);
+        var first = new DateTime(today.Year, today.Month, 1).AddMonths(-5);
+        var since = first.AddHours(-8);
+        var requests = db.SharingRequests.AsNoTracking().Where(x => x.Status == "Completed" && !x.IsDemo);
+        if (account is Guid id) requests = requests.Where(x => x.OwnerId == id || x.RequesterId == id);
+        var completed = await (from entry in db.RequestAuditEntries.AsNoTracking()
+                               where entry.Status == "Completed" && entry.CreatedAtUtc >= since
+                               join request in requests on entry.RequestId equals request.Id
+                               select new { entry.CreatedAtUtc, request.SharingType }).ToListAsync(ct);
+        var months = completed.ToLookup(x => (Ui.CampusMonth(x.CreatedAtUtc), x.SharingType));
+        return Enumerable.Range(0, 6).Select(first.AddMonths).Select(month => new MonthTotal(month,
+            months[(month, "Borrow")].Count(), months[(month, "Donate")].Count(), months[(month, "Exchange")].Count())).ToList();
     }
 
     [Authorize(Roles = "Admin"), HttpPost("/admin/reports/{id:int}/resolve")]
@@ -184,16 +274,59 @@ public sealed class WorkspaceController(ReUseDbContext db) : Controller
     {
         var report = await db.ListingReports.AsNoTracking().SingleOrDefaultAsync(x => x.Id == id, ct);
         if (report is null) return NotFound();
-        return View("Admin", new AdminPage("review", null, [report], [], [], []));
+        return View("Admin", new AdminPage("review")
+        {
+            Reports = [report],
+            Listings = await Listings([report.ListingId], ct),
+            Names = await Names(ReportPeople([report]), ct)
+        });
     }
 
     [Authorize(Roles = "Admin"), HttpPost("/admin/users/{id:guid}/suspend")]
     public async Task<IActionResult> ModerateAccount(Guid id, AdminAccountsController.StatusInput input, CancellationToken ct) =>
         Finish(ModelState.IsValid ? await Command<AdminAccountsController>().SetStatus(id, input, ct) : null, "/admin/users", "Account updated.");
 
+    private static IEnumerable<Guid> ReportPeople(IEnumerable<ListingReport> reports) =>
+        reports.SelectMany(x => new[] { x.ReporterId, x.ReviewedBy ?? x.ReporterId });
+
+    // Past requests and reports can refer to withdrawn or hidden listings, whose pages and photos are no longer served.
+    private async Task<Dictionary<int, ListingSummary>> Listings(IEnumerable<int> ids, CancellationToken ct)
+    {
+        var wanted = ids.Distinct().ToList();
+        if (wanted.Count == 0) return [];
+        var visible = await db.Listings.Where(x => wanted.Contains(x.Id)).Select(x => x.Id).ToListAsync(ct);
+        var rows = await db.Listings.IgnoreQueryFilters().AsNoTracking().Where(x => wanted.Contains(x.Id))
+            .Select(x => new ListingSummary(x.Id, x.Title, x.Category, x.Condition, x.SharingType, x.OwnerName, x.ImageUrl, false))
+            .ToListAsync(ct);
+        return rows.ToDictionary(x => x.Id, x => x with { IsVisible = visible.Contains(x.Id) });
+    }
+
+    private async Task<Dictionary<Guid, string>> Names(IEnumerable<Guid> ids, CancellationToken ct)
+    {
+        var wanted = ids.Distinct().ToList();
+        return wanted.Count == 0 ? [] : await db.Accounts.AsNoTracking().Where(x => wanted.Contains(x.Id))
+            .ToDictionaryAsync(x => x.Id, x => x.DisplayName, ct);
+    }
+
+    public sealed record ListingSummary(int Id, string Title, string Category, string Condition, string SharingType,
+        string OwnerName, string ImageUrl, bool IsVisible);
     public sealed record ListingForm(ItemListing? Listing);
-    public sealed record RequestPage(Guid AccountId, string Mode, List<SharingRequest> Rows);
-    public sealed record SustainabilityPage(DashboardController.SustainabilityResult Campus, DashboardController.SustainabilityResult? Personal);
-    public sealed record AdminPage(string Mode, DashboardController.AdminTotals? Metrics, List<ListingReport> Reports, List<AdminAccountsController.AccountSummary> Accounts,
-        List<AccountModeration> AccountAudit, List<RequestAuditEntry> RequestAudit);
+    public sealed record RequestPage(Guid AccountId, string Mode, List<SharingRequest> Rows,
+        Dictionary<int, ListingSummary> Listings, Dictionary<Guid, string> Names);
+    public sealed record MonthTotal(DateTime Month, int Borrowings, int Donations, int Exchanges);
+    public sealed record SustainabilityPage(DashboardController.SustainabilityResult Campus, List<MonthTotal> CampusTrend,
+        DashboardController.SustainabilityResult? Personal, List<MonthTotal>? PersonalTrend);
+    public sealed record AuditRow(DateTime AtUtc, string Kind, string Action, string Subject, string? Detail, string Actor);
+    public sealed record CampusTotal(string Campus, int Listings);
+    public sealed record AdminPage(string Mode)
+    {
+        public DashboardController.AdminTotals? Metrics { get; init; }
+        public SustainabilityPage? Sustainability { get; init; }
+        public List<ListingReport> Reports { get; init; } = [];
+        public List<AdminAccountsController.AccountSummary> Accounts { get; init; } = [];
+        public List<AuditRow> Audit { get; init; } = [];
+        public List<CampusTotal> CampusTotals { get; init; } = [];
+        public Dictionary<int, ListingSummary> Listings { get; init; } = [];
+        public Dictionary<Guid, string> Names { get; init; } = [];
+    }
 }

@@ -1,54 +1,99 @@
-@model ReUseUiTM.Core.ItemListing
+@model ItemListing
 @{
     ViewData["Title"] = Model.Title;
+    var student = User.IsInRole("Student");
+    var owner = student && Model.OwnerId is Guid id && User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value == id.ToString();
+    var offers = ViewData["Offers"] as List<ItemListing>;
+    var rating = Model.OwnerId is Guid rated ? (ViewData["Ratings"] as Dictionary<Guid, CatalogueService.OwnerRating>)?.GetValueOrDefault(rated) : null;
+    var requestable = Model.IsAvailable && !Model.IsDemo && Model.OwnerId is not null;
 }
-<a asp-action="Index">Back to Item List</a>
-<h1>@Model.Title</h1>
-<img class="listing-photo" src="@Model.ImageUrl" alt="" />
-@if (Model.IsDemo) { <p>Demo listing</p> }
-<p>@Model.Description</p>
-<dl>
-    <dt>Category</dt><dd>@Model.Category</dd>
-    <dt>Condition</dt><dd>@Model.Condition</dd>
-    <dt>Sharing type</dt><dd>@Model.SharingType</dd>
-    <dt>Owner</dt><dd>@Model.OwnerName</dd>
-    <dt>Campus</dt><dd>@Model.Campus</dd>
-    <dt>Availability</dt><dd>@(Model.IsAvailable ? "Available" : "Unavailable")</dd>
-</dl>
-@if (User.IsInRole("Student"))
-{
-    var owner = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value == Model.OwnerId?.ToString();
-    if (owner)
-    {
-        <a asp-controller="Workspace" asp-action="EditListing" asp-route-id="@Model.Id">Manage listing</a>
-    }
-    else
-    {
-        if (Model.IsAvailable && !Model.IsDemo && Model.OwnerId is not null)
-        {
-            var offers = ViewData["Offers"] as List<ReUseUiTM.Core.ItemListing>;
-            if (Model.SharingType != "Exchange" || offers is { Count: > 0 })
+<div class="container">
+    <nav aria-label="Breadcrumb" class="mt-3">
+        <ol class="breadcrumb small">
+            <li class="breadcrumb-item"><a href="/items">Item List</a></li>
+            <li class="breadcrumb-item"><a asp-action="Index" asp-route-category="@Model.Category">@Model.Category</a></li>
+            <li class="breadcrumb-item active text-truncate" aria-current="page">@Model.Title</li>
+        </ol>
+    </nav>
+    <div class="row g-4">
+        <div class="col-lg-6"><div class="detail-photo"><img src="@Model.ImageUrl" alt="Photo of @Model.Title" /></div></div>
+        <div class="col-lg-6">
+            <div class="d-flex flex-wrap gap-2 mb-2">
+                <span class="badge badge-type"><i class="bi @Ui.TypeIcon(Model.SharingType) me-1" aria-hidden="true"></i>@Model.SharingType</span>
+                <span class="badge @(Model.IsAvailable ? "badge-available" : "badge-unavailable")">@(Model.IsAvailable ? "Available" : "Unavailable")</span>
+                @if (Model.IsDemo) { <span class="badge badge-demo">Demo listing</span> }
+            </div>
+            <h1 class="h3 mb-3">@Model.Title</h1>
+            <dl class="detail-facts ru-card">
+                <div><dt>Category</dt><dd>@Model.Category</dd></div>
+                <div><dt>Condition</dt><dd>@Ui.ConditionLabel(Model.Condition)</dd></div>
+                <div><dt>Sharing type</dt><dd>@Model.SharingType</dd></div>
+                <div><dt>Campus</dt><dd>@Model.Campus</dd></div>
+                <div><dt>Estimated value</dt><dd>@(Model.EstimatedValueRm is decimal value ? Ui.Money(value) : "Not provided")</dd></div>
+                <div>
+                    <dt>Owner</dt>
+                    <dd>
+                        @Model.OwnerName
+                        @if (rating is not null) { <span class="small fw-normal text-muted-2 d-block"><i class="bi bi-star-fill text-amber" aria-hidden="true"></i> @rating.Average.ToString("0.#") from @rating.Count @(rating.Count == 1 ? "rating" : "ratings")</span> }
+                    </dd>
+                </div>
+                @if (!string.IsNullOrWhiteSpace(Model.Description))
+                {
+                    <div class="wide"><dt>Description</dt><dd class="pre-line fw-normal">@Model.Description</dd></div>
+                }
+            </dl>
+            @if (owner)
             {
-                <form id="request-item" asp-controller="Workspace" asp-action="SubmitRequest" method="post">
+                <div class="ru-card ru-card-body">
+                    <h2 class="h6">This is your listing</h2>
+                    <a class="btn btn-primary" asp-controller="Workspace" asp-action="EditListing" asp-route-id="@Model.Id"><i class="bi bi-pencil me-1" aria-hidden="true"></i>Manage listing</a>
+                </div>
+            }
+            else if (!requestable)
+            {
+                <div class="alert alert-warning"><i class="bi bi-hourglass-split me-1" aria-hidden="true"></i>This item cannot be requested right now.</div>
+            }
+            else if (student)
+            {
+                <form id="request-item" asp-controller="Workspace" asp-action="SubmitRequest" method="post" class="ru-card ru-card-body">
                     <input type="hidden" name="ListingId" value="@Model.Id" />
-                    @if (offers is not null)
+                    @if (Model.SharingType == "Exchange" && offers is not { Count: > 0 })
                     {
-                        <label>Item to offer <select name="OfferedItemId" required>
-                            <option value="">Choose an item</option>
-                            @foreach (var offer in offers) { <option value="@offer.Id">@offer.Title</option> }
-                        </select></label>
+                        <p class="mb-2">Publish an available exchange listing to make an offer.</p>
+                        <a class="btn btn-outline-primary" href="/items/new">List an item for exchange</a>
                     }
-                    <button>Request item</button>
+                    else
+                    {
+                        @if (offers is not null)
+                        {
+                            <div class="mb-3">
+                                <label for="OfferedItemId" class="form-label fw-semibold">Item to offer</label>
+                                <select id="OfferedItemId" name="OfferedItemId" class="form-select" required>
+                                    <option value="">Choose an item</option>
+                                    @foreach (var offer in offers) { <option value="@offer.Id">@offer.Title</option> }
+                                </select>
+                            </div>
+                        }
+                        <button class="btn btn-primary btn-lg w-100"><i class="bi @Ui.TypeIcon(Model.SharingType) me-1" aria-hidden="true"></i>Request item</button>
+                    }
                 </form>
             }
-            else { <p>Publish an available exchange listing to make an offer.</p> }
-        }
-        <details><summary>Report listing</summary>
-            <form asp-controller="Workspace" asp-action="SubmitReport" method="post">
-                <input type="hidden" name="ListingId" value="@Model.Id" />
-                <label>Reason <textarea name="Reason" required maxlength="500"></textarea></label>
-                <button>Submit report</button>
-            </form>
-        </details>
-    }
-}
+            else if (User.Identity?.IsAuthenticated != true)
+            {
+                <a class="btn btn-primary btn-lg w-100" href="/account">Sign in to request</a>
+            }
+            @if (student && !owner)
+            {
+                <details class="mt-3">
+                    <summary class="small link-danger">Report listing</summary>
+                    <form asp-controller="Workspace" asp-action="SubmitReport" method="post" class="ru-card ru-card-body mt-2">
+                        <input type="hidden" name="ListingId" value="@Model.Id" />
+                        <label for="Reason" class="form-label fw-semibold">Reason</label>
+                        <textarea id="Reason" name="Reason" class="form-control mb-3" rows="3" required maxlength="500"></textarea>
+                        <button class="btn btn-outline-danger btn-sm">Submit report</button>
+                    </form>
+                </details>
+            }
+        </div>
+    </div>
+</div>

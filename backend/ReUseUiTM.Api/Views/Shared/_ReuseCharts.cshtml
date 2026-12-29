@@ -1,0 +1,55 @@
+@model (string Scope, DashboardController.SustainabilityResult Totals, List<WorkspaceController.MonthTotal> Months)
+@{
+    var (scope, totals, months) = Model;
+    var types = System.Text.Json.JsonSerializer.Serialize(new[] { totals.Borrowings, totals.Donations, totals.Exchanges });
+    var trend = System.Text.Json.JsonSerializer.Serialize(new
+    {
+        labels = months.Select(x => x.Month.ToString("MMM yyyy")),
+        borrow = months.Select(x => x.Borrowings), donate = months.Select(x => x.Donations), exchange = months.Select(x => x.Exchanges)
+    });
+}
+@if (totals.ItemsReused == 0)
+{
+    <div class="ru-card empty-state chart-empty">
+        <i class="bi bi-bar-chart" aria-hidden="true"></i>
+        <p class="fw-semibold text-body mb-1">No completed transactions yet</p>
+        <p class="small mb-0">The graphs fill in as items are borrowed, donated and exchanged.</p>
+    </div>
+}
+else
+{
+    <div class="row g-3">
+        <div class="col-lg-5">
+            <figure class="ru-card ru-card-body chart-card">
+                <figcaption><h3 class="chart-title">Completed transactions by sharing type</h3></figcaption>
+                <div class="chart-area">
+                    <canvas data-chart="types" data-values="@types" role="img"
+                            aria-label="@scope: @totals.Borrowings borrowed, @totals.Donations donated, @totals.Exchanges exchanged"></canvas>
+                </div>
+            </figure>
+        </div>
+        <div class="col-lg-7">
+            <figure class="ru-card ru-card-body chart-card">
+                <figcaption><h3 class="chart-title">Completed transactions per month</h3></figcaption>
+                <div class="chart-area">
+                    <canvas data-chart="months" data-values="@trend" role="img"
+                            aria-label="@scope: completed transactions per month for the last six months. The same figures are in the table below."></canvas>
+                </div>
+            </figure>
+        </div>
+    </div>
+    <details class="chart-table mt-2">
+        <summary class="small">Show monthly figures as a table</summary>
+        <div class="ru-card table-responsive mt-2">
+            <table class="table table-ru">
+                <thead><tr><th scope="col">Month</th><th scope="col" class="text-end">Borrow</th><th scope="col" class="text-end">Donate</th><th scope="col" class="text-end">Exchange</th></tr></thead>
+                <tbody>
+                    @foreach (var month in months)
+                    {
+                        <tr><td>@month.Month.ToString("MMMM yyyy")</td><td class="text-end">@month.Borrowings</td><td class="text-end">@month.Donations</td><td class="text-end">@month.Exchanges</td></tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </details>
+}

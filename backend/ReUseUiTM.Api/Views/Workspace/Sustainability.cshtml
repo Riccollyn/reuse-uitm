@@ -1,23 +1,20 @@
-@model ReUseUiTM.Api.Controllers.WorkspaceController.SustainabilityPage
+@model WorkspaceController.SustainabilityPage
 @{ ViewData["Title"] = "Sustainability Dashboard"; }
-<h1>Sustainability Dashboard</h1>
-<section class="record">
-    <h2>Campus activity</h2>
-    <p>Borrow @Model.Campus.Borrowings · Donate @Model.Campus.Donations · Exchange @Model.Campus.Exchanges</p>
-    <p>@Model.Campus.ItemsReused items reused · Estimated savings RM @Model.Campus.EstimatedSavingsRm</p>
-</section>
-@if (Model.Personal is { } personal)
-{
-    <section class="record">
-        <h2>My completed transactions</h2>
-        <p>Borrow @personal.Borrowings · Donate @personal.Donations · Exchange @personal.Exchanges</p>
-        <p>@personal.ItemsReused items reused · Estimated savings RM @personal.EstimatedSavingsRm</p>
+<div class="container">
+    <div class="page-header"><h1>Sustainability Dashboard</h1><p>What the campus has kept in use, and an estimate of what students saved.</p></div>
+    @if (Model.Personal is { } personal && Model.PersonalTrend is { } personalTrend)
+    {
+        <section class="mb-5">
+            <h2 class="section-title">My completed transactions</h2>
+            <partial name="_ReuseStats" model="personal" />
+            <div class="mt-3"><partial name="_ReuseCharts" model='("My completed transactions", personal, personalTrend)' /></div>
+        </section>
+    }
+    <section class="mb-4">
+        <h2 class="section-title">Campus activity</h2>
+        <partial name="_ReuseStats" model="Model.Campus" />
+        <div class="mt-3"><partial name="_ReuseCharts" model='("Campus activity", Model.Campus, Model.CampusTrend)' /></div>
     </section>
-}
-@if (Model.Campus.Demo.ItemsReused > 0)
-{
-    <section class="record">
-        <h2>Demonstration data</h2>
-        <p>@Model.Campus.Demo.ItemsReused sample items reused · Estimated sample savings RM @Model.Campus.Demo.EstimatedSavingsRm</p>
-    </section>
-}
+    <partial name="_ReuseNotes" model="Model.Campus" />
+</div>
+@section Scripts { <partial name="_ChartScripts" /> }

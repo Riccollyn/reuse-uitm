@@ -1,75 +1,144 @@
-@model ReUseUiTM.Api.Controllers.WorkspaceController.RequestPage
+@model WorkspaceController.RequestPage
 @{
     var incoming = Model.Mode == "incoming";
-    var feedback = Model.Mode == "feedback";
-    ViewData["Title"] = feedback ? "Feedback" : incoming ? "Pending Requests" : "My Requests";
+    var (title, subtitle, empty) = incoming
+        ? ("Pending Requests", "Approve or reject requests for your items and manage handovers and returns.", "No requests for your items right now")
+        : ("My Requests", "Track the items you have asked for, from approval to handover.", "You have not requested any items");
+    ViewData["Title"] = title;
+
+    static List<(string Label, bool Done)> Steps(SharingRequest row)
+    {
+        var handedOver = row.Status is "Active" or "Returned" or "Completed";
+        var steps = new List<(string, bool)>
+        {
+            ("Request", true),
+            ("Approval", row.Status != "Pending"),
+            ("Collection", handedOver || row.Status == "Collection Accepted"),
+            ("Handover", handedOver)
+        };
+        if (row.SharingType == "Borrow") steps.Add(("Return", row.Status is "Returned" or "Completed"));
+        steps.Add(("Complete", row.Status == "Completed"));
+        return steps;
+    }
 }
-<h1>@ViewData["Title"]</h1>
-@if (Model.Rows.Count == 0) { <p>No requests to show.</p> }
-@foreach (var row in Model.Rows)
-{
-    var owner = row.OwnerId == Model.AccountId;
-    var actions = new List<(string Status, string Label)>();
-    <section class="record">
-        <h2>@row.SharingType request for listing #@row.ListingId</h2>
-        <p>@row.Status</p>
-        @if (row.OfferedItemId is int offered) { <p><a href="/items/@offered">Offered listing #@offered</a></p> }
-        @if (row.CollectionPlan is not null) { <p>Collection: @row.CollectionPlan</p> }
-        @if (row.CollectionAtUtc is DateTime collection) { <p>Collection time: @collection.AddHours(8).ToString("dd MMM yyyy HH:mm") MYT</p> }
-        @if (row.ReturnDueAtUtc is DateTime due)
-        {
-            <p>Return due: @due.AddHours(8).ToString("dd MMM yyyy HH:mm") MYT</p>
-            if (row.Status == "Active" && due < DateTime.UtcNow) { <p>Overdue</p> }
-        }
-        @if (feedback)
-        {
-            var rating = owner ? row.OwnerRating : row.Rating;
-            if (rating.HasValue) { <p>Saved rating: @rating/5</p> }
-            else
-            {
-                <form asp-action="Rating" asp-route-id="@row.Id" method="post">
-                    <label>Rating <select name="Rating" required>
-                        <option value="">Choose</option>
-                        @for (var score = 1; score <= 5; score++) { <option>@score</option> }
-                    </select></label>
-                    <label>Comment <textarea name="Comment" maxlength="500"></textarea></label>
-                    <button>Save feedback</button>
-                </form>
-            }
-        }
-        else
-        {
-            if (owner && (row.Status == "Pending" || (row.Status == "Approved" && row.CollectionAtUtc is null)))
-            {
-                <form asp-action="RequestStatus" asp-route-id="@row.Id" method="post">
-                    <input type="hidden" name="Incoming" value="true" />
-                    <input type="hidden" name="Status" value="Approved" />
-                    <label>Collection plan <input name="CollectionPlan" required maxlength="500" /></label>
-                    <label>Collection date and time (MYT) <input name="CollectionAtMyt" type="datetime-local" required /></label>
-                    @if (row.SharingType == "Borrow")
-                    { <label>Return date and time (MYT) <input name="ReturnDueAtMyt" type="datetime-local" required /></label> }
-                    <button>Approve and propose collection</button>
-                </form>
-            }
-            if (row.Status == "Pending") actions.Add(owner ? ("Rejected", "Reject") : ("Cancelled", "Cancel"));
-            if (!owner && row.Status == "Approved" && row.CollectionAtUtc is not null) actions.Add(("Collection Accepted", "Accept collection plan"));
-            if (row.Status == "Collection Accepted")
-            {
-                if ((owner ? row.OwnerHandoverAtUtc : row.RequesterHandoverAtUtc) is null)
-                    actions.Add(("Handover", "Confirm handover"));
-                else { <p>Handover confirmed. Waiting for the other participant.</p> }
-            }
-            if (!owner && row.Status == "Active" && row.SharingType == "Borrow") actions.Add(("Returned", "Submit return"));
-            if (owner && row.Status == "Returned") actions.Add(("Completed", "Confirm return"));
-            if (owner && row.Status == "Active" && row.SharingType != "Borrow" &&
-                row.OwnerHandoverAtUtc is null && row.RequesterHandoverAtUtc is null) actions.Add(("Completed", "Complete"));
-            @foreach (var action in actions)
-            {
-                <form asp-action="RequestStatus" asp-route-id="@row.Id" method="post">
-                    <input type="hidden" name="Incoming" value="@(incoming ? "true" : "false")" />
-                    <button name="Status" value="@action.Status">@action.Label</button>
-                </form>
-            }
-        }
-    </section>
-}
+<div class="container">
+    <div class="page-header"><h1>@title</h1><p>@subtitle</p></div>
+    @if (Model.Rows.Count == 0)
+    {
+        <div class="ru-card empty-state">
+            <i class="bi bi-inbox" aria-hidden="true"></i>
+            <p class="fs-5 fw-semibold text-body mb-1">@empty</p>
+            @if (!incoming) { <a class="btn btn-primary mt-2" href="/items">See the item list</a> }
+        </div>
+    }
+    else
+    {
+        <div class="ru-card table-responsive">
+            <table class="table table-ru table-responsive-stack">
+                <thead>
+                    <tr><th scope="col">Item</th><th scope="col">@(incoming ? "Requested by" : "Owner")</th><th scope="col">Collection</th><th scope="col">Return due</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr>
+                </thead>
+                @foreach (var row in Model.Rows)
+                {
+                    var owner = row.OwnerId == Model.AccountId;
+                    var overdue = row.Status == "Active" && row.ReturnDueAtUtc < DateTime.UtcNow;
+                    var closed = row.Status is "Rejected" or "Cancelled";
+                    var needsPlan = owner && (row.Status == "Pending" || (row.Status == "Approved" && row.CollectionAtUtc is null));
+                    var waiting = row.Status == "Collection Accepted" && (owner ? row.OwnerHandoverAtUtc : row.RequesterHandoverAtUtc) is not null;
+                    var actions = new List<(string Status, string Label, string Style, string? Confirm)>();
+                    if (!owner && row.Status == "Approved" && row.CollectionAtUtc is not null) { actions.Add(("Collection Accepted", "Accept collection plan", "btn-primary", null)); }
+                    if (row.Status == "Collection Accepted" && !waiting) { actions.Add(("Handover", "Confirm handover", "btn-primary", "Confirm that the item has changed hands?")); }
+                    if (!owner && row.Status == "Active" && row.SharingType == "Borrow") { actions.Add(("Returned", "Submit return", "btn-primary", "Confirm that you have returned this item?")); }
+                    if (owner && row.Status == "Returned") { actions.Add(("Completed", "Confirm return", "btn-primary", "Confirm that you have your item back?")); }
+                    if (owner && row.Status == "Active" && row.SharingType != "Borrow" &&
+                        row.OwnerHandoverAtUtc is null && row.RequesterHandoverAtUtc is null) { actions.Add(("Completed", "Complete", "btn-primary", null)); }
+                    if (row.Status == "Pending")
+                    {
+                        actions.Add(owner ? ("Rejected", "Reject", "btn-outline-danger", "Reject this request?")
+                            : ("Cancelled", "Cancel", "btn-outline-danger", "Cancel this request?"));
+                    }
+                    <tbody class="record" data-listing="@row.ListingId">
+                        <tr>
+                            <td><partial name="_RequestItem" model="(row, Model.Listings.GetValueOrDefault(row.ListingId))" /></td>
+                            <td data-label="@(incoming ? "Requested by" : "Owner")" class="small">@(Model.Names.GetValueOrDefault(owner ? row.RequesterId : row.OwnerId) ?? "Former member")</td>
+                            <td data-label="Collection" class="small">
+                                @if (row.CollectionAtUtc is DateTime collection) { <div><div>@Ui.CampusTime(collection)</div><div class="text-muted-2 text-break">@row.CollectionPlan</div></div> }
+                                else { <span class="text-muted-2">@(closed ? "None" : "Not set yet")</span> }
+                            </td>
+                            <td data-label="Return due" class="small">
+                                @if (row.ReturnDueAtUtc is DateTime due) { <span class="@(overdue ? "text-danger fw-semibold" : "")">@Ui.CampusTime(due)</span> }
+                                else { <span class="text-muted-2">@(row.SharingType != "Borrow" ? "No return" : closed ? "None" : "Not set yet")</span> }
+                            </td>
+                            <td data-label="Status">
+                                <div>
+                                    <span class="badge @Ui.StatusClass(row.Status)">@row.Status</span>
+                                    @if (overdue) { <span class="badge badge-overdue">Overdue</span> }
+                                    @if (waiting) { <div class="small text-muted-2 mt-1">Handover confirmed. Waiting for the other participant.</div> }
+                                </div>
+                            </td>
+                            <td>
+                                <div class="row-actions">
+                                    @if (needsPlan) { <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="collapse" data-bs-target="#request-@row.Id" aria-expanded="false" aria-controls="request-@row.Id">Approve</button> }
+                                    @foreach (var action in actions)
+                                    {
+                                        <form asp-action="RequestStatus" asp-route-id="@row.Id" method="post" data-confirm="@action.Confirm">
+                                            <input type="hidden" name="Incoming" value="@(incoming ? "true" : "false")" />
+                                            <button name="Status" value="@action.Status" class="btn btn-sm @action.Style">@action.Label</button>
+                                        </form>
+                                    }
+                                    @if (!closed && !needsPlan) { <button type="button" class="btn btn-sm btn-soft" data-bs-toggle="collapse" data-bs-target="#request-@row.Id" aria-expanded="false" aria-controls="request-@row.Id">Progress</button> }
+                                </div>
+                            </td>
+                        </tr>
+                        @if (!closed)
+                        {
+                            var steps = Steps(row);
+                            var current = steps.FindIndex(step => !step.Done);
+                            <tr class="collapse detail-row" id="request-@row.Id">
+                                <td colspan="6">
+                                    <div class="w-100">
+                                        <ol class="steps" aria-label="Transaction progress">
+                                            @for (var i = 0; i < steps.Count; i++)
+                                            {
+                                                <li data-step="@(i + 1)" class="@(steps[i].Done ? "done" : i == current ? "current" : "")" aria-current="@(i == current ? "step" : null)">@steps[i].Label</li>
+                                            }
+                                        </ol>
+                                        @if (row.OfferedItemId is int offered)
+                                        {
+                                            var offer = Model.Listings.GetValueOrDefault(offered);
+                                            <p class="small mt-3 mb-0"><i class="bi bi-arrow-left-right text-primary me-1" aria-hidden="true"></i>Offered in exchange:
+                                                @if (offer is { IsVisible: true }) { <a href="/items/@offered">@offer.Title</a> } else { @(offer?.Title ?? "Removed listing") }</p>
+                                        }
+                                        @if (needsPlan)
+                                        {
+                                            <form asp-action="RequestStatus" asp-route-id="@row.Id" method="post" class="row g-3 mt-1">
+                                                <input type="hidden" name="Incoming" value="true" />
+                                                <input type="hidden" name="Status" value="Approved" />
+                                                <div class="col-md">
+                                                    <label for="plan-@row.Id" class="form-label">Collection plan</label>
+                                                    <input id="plan-@row.Id" name="CollectionPlan" class="form-control" required maxlength="500" placeholder="e.g. Library main entrance" />
+                                                </div>
+                                                <div class="col-md">
+                                                    <label for="collect-@row.Id" class="form-label">Collection date and time (MYT)</label>
+                                                    <input id="collect-@row.Id" name="CollectionAtMyt" type="datetime-local" class="form-control" required />
+                                                </div>
+                                                @if (row.SharingType == "Borrow")
+                                                {
+                                                    <div class="col-md">
+                                                        <label for="return-@row.Id" class="form-label">Return date and time (MYT)</label>
+                                                        <input id="return-@row.Id" name="ReturnDueAtMyt" type="datetime-local" class="form-control" required />
+                                                    </div>
+                                                }
+                                                <div class="col-12"><button class="btn btn-primary"><i class="bi bi-check-lg me-1" aria-hidden="true"></i>Approve and propose collection</button></div>
+                                            </form>
+                                        }
+                                    </div>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                }
+            </table>
+        </div>
+    }
+</div>

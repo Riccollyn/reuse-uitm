@@ -1,0 +1,46 @@
+@model WorkspaceController.RequestPage
+@{ ViewData["Title"] = "Feedback"; }
+<div class="container">
+    <div class="page-header"><h1>Feedback</h1><p>Rate the other student after a completed transaction.</p></div>
+    @if (Model.Rows.Count == 0)
+    {
+        <div class="ru-card empty-state">
+            <i class="bi bi-star" aria-hidden="true"></i>
+            <p class="fs-5 fw-semibold text-body mb-1">No completed transactions yet</p>
+            <a class="btn btn-primary mt-2" href="/items">See the item list</a>
+        </div>
+    }
+    <div class="vstack gap-3">
+    @foreach (var row in Model.Rows)
+    {
+        var owner = row.OwnerId == Model.AccountId;
+        <section class="ru-card ru-card-body record" data-listing="@row.ListingId">
+            <partial name="_RequestItem" model="(row, Model.Listings.GetValueOrDefault(row.ListingId))" />
+            <div class="small text-muted-2 mt-2">@(owner ? "Requested by" : "Owned by") <strong>@(Model.Names.GetValueOrDefault(owner ? row.RequesterId : row.OwnerId) ?? "a former member")</strong></div>
+            @if ((owner ? row.OwnerRating : row.Rating) is int rating)
+            {
+                <p class="mt-3 mb-0"><span class="stars" aria-hidden="true">@Ui.Stars(rating)</span> Saved rating: @rating/5</p>
+            }
+            else
+            {
+                <form asp-action="Rating" asp-route-id="@row.Id" method="post" class="mt-3">
+                    <fieldset>
+                        <legend class="fs-6 fw-semibold mb-1">Rating</legend>
+                        <div class="star-input mb-2">
+                            @for (var score = 5; score >= 1; score--)
+                            {
+                                var label = score == 1 ? "1 star" : $"{score} stars";
+                                <input type="radio" name="Rating" id="star-@row.Id-@score" value="@score" required />
+                                <label for="star-@row.Id-@score" title="@label"><span aria-hidden="true">★</span><span class="visually-hidden">@label</span></label>
+                            }
+                        </div>
+                    </fieldset>
+                    <label for="comment-@row.Id" class="form-label">Comment</label>
+                    <textarea id="comment-@row.Id" name="Comment" class="form-control mb-3" rows="2" maxlength="500"></textarea>
+                    <button class="btn btn-primary">Save feedback</button>
+                </form>
+            }
+        </section>
+    }
+    </div>
+</div>

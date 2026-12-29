@@ -1,0 +1,46 @@
+@{
+    var admin = User.IsInRole("Admin");
+    var student = User.IsInRole("Student");
+    var path = Context.Request.Path.Value ?? "/";
+    var links = admin
+        ? new[] { ("/admin", "Admin Dashboard", "bi-grid"), ("/admin/reports", "Reported Listings", "bi-flag"),
+            ("/admin/users", "User Management", "bi-people"), ("/admin/audit", "Audit Log", "bi-journal-text") }
+        : student
+            ? new[] { ("/items", "Item List", "bi-grid"), ("/items/new", "Create Item", "bi-pencil-square"),
+                ("/requests/pending", "Pending Requests", "bi-inbox"), ("/requests/mine", "My Requests", "bi-send"),
+                ("/feedback", "Feedback", "bi-star"), ("/sustainability", "Sustainability Dashboard", "bi-bar-chart") }
+            : new[] { ("/items", "Item List", "bi-grid"), ("/account/register", "Register Account", "bi-person-plus") };
+
+    bool Active(string url) => path == url
+        || (url == "/items" && path.StartsWith("/items/") && path != "/items/new")
+        || (url == "/admin/reports" && path.StartsWith("/admin/reports/"))
+        || (url == "/requests/mine" && path == "/requests")
+        || (url == "/sustainability" && path == "/dashboard");
+}
+<aside class="offcanvas-lg offcanvas-start ru-sidebar @(admin ? "ru-sidebar-admin" : "")" tabindex="-1" id="sidebar" aria-labelledby="sidebarLabel">
+    <div class="offcanvas-header">
+        <span class="fw-bold" id="sidebarLabel">@(admin ? "ReUse Admin" : "ReUse@UiTM")</span>
+        <button type="button" class="btn-close @(admin ? "btn-close-white" : "")" data-bs-dismiss="offcanvas" data-bs-target="#sidebar" aria-label="Close menu"></button>
+    </div>
+    <nav class="offcanvas-body" aria-label="Workspace">
+        @if (admin)
+        {
+            <div class="ru-side-brand d-none d-lg-flex"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> ReUse Admin</div>
+        }
+        else
+        {
+            <div class="ru-side-heading">Student pages</div>
+        }
+        <ul class="ru-side-list">
+            @foreach (var (url, label, icon) in links)
+            {
+                <li>
+                    <a class="ru-side-link @(Active(url) ? "active" : "")" href="@url" aria-current="@(Active(url) ? "page" : null)">
+                        <i class="bi @icon" aria-hidden="true"></i>@label
+                        @if (url == "/requests/pending") { <vc:pending-badge /> }
+                    </a>
+                </li>
+            }
+        </ul>
+    </nav>
+</aside>

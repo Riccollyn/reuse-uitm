@@ -7,8 +7,19 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.DataProtection;
 using System.Security.Cryptography.X509Certificates;
 using ReUseUiTM.Core;
+using MySql.Data.MySqlClient;
+using MySql.EntityFrameworkCore.Extensions;
 var builder=WebApplication.CreateBuilder(args);builder.Services.AddControllersWithViews().AddControllersAsServices();builder.Services.AddOpenApi();builder.Services.AddCors(o=>o.AddDefaultPolicy(p=>p.WithOrigins("http://localhost:5173").AllowAnyHeader().AllowAnyMethod()));
-if(builder.Configuration.GetValue<bool>("Database:UseInMemory"))builder.Services.AddDbContext<ReUseDbContext>(o=>o.UseInMemoryDatabase("ReUseUiTM"));else builder.Services.AddDbContext<ReUseDbContext>(o=>o.UseMySQL(builder.Configuration.GetConnectionString("MySql")!));
+if(builder.Configuration.GetValue<bool>("Database:UseInMemory"))builder.Services.AddDbContext<ReUseDbContext>(o=>o.UseInMemoryDatabase("ReUseUiTM"));else
+{
+    // Hosted databases restart and drop idle connections. Keep connections alive and retry short outages.
+    var connection = new MySqlConnectionStringBuilder(builder.Configuration.GetConnectionString("MySql")!);
+    if (connection.Keepalive == 0) connection.Keepalive = 30;
+    // Too many connections, host unreachable, server gone, connection lost: the provider does not retry these by itself.
+    int[] cannotConnect = [1040, 1042, 2006, 2013];
+    builder.Services.AddDbContext<ReUseDbContext>(o => o.UseMySQL(connection.ConnectionString,
+        mysql => mysql.EnableRetryOnFailure(4, TimeSpan.FromSeconds(3), cannotConnect)));
+}
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme).AddCookie(options =>
 {
     options.Cookie.HttpOnly = true;
@@ -18,6 +29,12 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     options.Cookie.SecurePolicy = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
     options.Events.OnValidatePrincipal = async context =>
     {
+        // The error page must work while the database is down, so it never checks the session.
+        if (context.Request.Path.StartsWithSegments("/error"))
+        {
+            context.RejectPrincipal();
+            return;
+        }
         if (!Guid.TryParse(context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ||
             !int.TryParse(context.Principal?.FindFirstValue("session_version"), out var version))
         {
@@ -72,7 +89,13 @@ else if (builder.Configuration["DataProtection:KeyDirectory"] is { Length: > 0 }
     builder.Services.AddDataProtection().SetApplicationName("ReUseUiTM")
         .PersistKeysToFileSystem(new DirectoryInfo(keyDirectory));
 builder.Services.AddScoped<IPasswordHasher<StudentAccount>, PasswordHasher<StudentAccount>>();
-var app=builder.Build();if(app.Environment.IsDevelopment())app.MapOpenApi();app.UseCors();
+var app=builder.Build();if(app.Environment.IsDevelopment())app.MapOpenApi();
+if (!app.Environment.IsDevelopment())
+    app.UseExceptionHandler(new ExceptionHandlerOptions { ExceptionHandlingPath = "/error", CreateScopeForErrors = true });
+app.UseWhen(context => !context.Request.Path.StartsWithSegments("/api"),
+    pages => pages.UseStatusCodePagesWithReExecute("/error/{0}"));
+app.UseRouting();
+app.UseCors();
 app.UseStaticFiles();
 if (app.Environment.IsDevelopment())
 {

@@ -1,0 +1,23 @@
+@{
+    var error = TempData["Error"] as string;
+    var message = TempData["Message"] as string;
+}
+@if (error is not null || message is not null)
+{
+    <div class="container">
+        @if (error is not null)
+        {
+            <div class="alert alert-danger alert-dismissible fade show mt-3 mb-0 d-flex align-items-start gap-2" role="alert">
+                <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i><div>@error</div>
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Dismiss"></button>
+            </div>
+        }
+        @if (message is not null)
+        {
+            <div class="alert alert-success alert-dismissible fade show mt-3 mb-0 d-flex align-items-start gap-2" role="status">
+                <i class="bi bi-check-circle-fill" aria-hidden="true"></i><div>@message</div>
+                <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Dismiss"></button>
+            </div>
+        }
+    </div>
+}

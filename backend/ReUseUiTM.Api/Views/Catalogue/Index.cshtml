@@ -4,104 +4,115 @@
     var filters = Model.Filters;
     var page = filters.Page ?? 1;
     var pages = Math.Max(1, (int)Math.Ceiling((double)Model.Total / CatalogueService.PageSize));
+    var filtered = new[] { filters.Search, filters.Category, filters.Condition, filters.SharingType }.Any(value => !string.IsNullOrWhiteSpace(value));
+    string? PageUrl(int target) => Url.Action("Index", new { page = target, search = filters.Search, category = filters.Category, condition = filters.Condition, sharingType = filters.SharingType });
 }
-<div class="catalogue-heading">
-    <h1>Item List</h1>
-    <p class="subtitle">Find useful academic essentials, right here on campus.</p>
-</div>
-<section class="hero">
-    <small>Better together. Better for the planet.</small>
-    <h2>Share, Borrow, Reuse</h2>
-    <p>A non-commercial student community supporting SDG 12.</p>
-</section>
-<form class="catalogue-filters" method="get" action="/items">
-    <label><span class="sr-only">Search listings</span><input name="search" value="@filters.Search" placeholder="Search textbooks, calculators..." maxlength="300" /></label>
-    <label><span class="sr-only">Category</span>
-        <select name="category">
-            <option value="">All categories</option>
-            @foreach (var category in ReUseUiTM.Core.ListingCategories.All)
-            {
-                <option value="@category" selected="@(category == ReUseUiTM.Core.ListingCategories.Canonicalize(filters.Category))">@category</option>
-            }
-        </select>
-    </label>
-    <label><span class="sr-only">Condition</span>
-        <select name="condition">
-            <option value="">Any condition</option>
-            @foreach (var condition in ReUseUiTM.Core.ListingConditions.All)
-            {
-                <option value="@condition" selected="@(condition == ReUseUiTM.Core.ListingConditions.LabelFor(filters.Condition))">@condition</option>
-            }
-        </select>
-    </label>
-    <label><span class="sr-only">Sharing type</span>
-        <select name="sharingType">
-            <option value="">All types</option>
-            @foreach (var type in new[] { "Borrow", "Donate", "Exchange" })
-            {
-                <option value="@type" selected="@(type == filters.SharingType)">@type</option>
-            }
-        </select>
-    </label>
-    <div class="filter-actions">
-        <button type="submit" class="secondary">Search</button>
-        <button type="submit" name="semantic" value="true">Search similar items</button>
+<div class="container">
+    <div class="page-header d-flex flex-wrap justify-content-between align-items-end gap-3">
+        <div>
+            <h1>Item List</h1>
+            <p>Find useful academic essentials, right here on campus.</p>
+        </div>
+        @if (User.IsInRole("Student"))
+        {
+            <a class="btn btn-primary" href="/items/new"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Create Item</a>
+        }
     </div>
-</form>
-@if (filters.Semantic && !Model.UsedSemantic && !string.IsNullOrWhiteSpace(filters.Search))
-{
-    if (Model.NoSemanticMatches && Model.Total > 0)
+    <section class="ru-banner mb-4">
+        <div class="ru-banner-kicker">Better together. Better for the planet.</div>
+        <h2 class="ru-banner-title">Share, Borrow, Reuse</h2>
+        <p class="mb-0">A non-commercial student community supporting SDG 12.</p>
+    </section>
+    @if (ViewData["Campus"] is DashboardController.SustainabilityResult campus)
     {
-        <p role="status">No similar items found. Showing keyword results.</p>
-    }
-    else if (!Model.NoSemanticMatches)
-    {
-        <p role="status">AI suggestions unavailable. Showing keyword results.</p>
-    }
-}
-<p class="result-count">@(Model.Total == 0 ? "No matching items found." : $"{Model.Total} items found")</p>
-<section class="catalogue" aria-label="Listings">
-    @foreach (var item in Model.Items)
-    {
-        <article class="listing-card">
-            <img src="@item.ImageUrl" alt="" />
-            <div class="listing-card-body">
-                <div class="badges">
-                    <span>@item.SharingType</span>
-                    <span class="@(item.IsAvailable ? "available" : "unavailable")">@(item.IsAvailable ? "Available" : "Unavailable")</span>
-                </div>
-                <h2><a asp-action="Details" asp-route-id="@item.Id">@item.Title</a></h2>
-                <p>@item.Category · @item.Condition</p>
-                <p>@item.OwnerName</p>
-                @if (item.IsDemo) { <p>Demo listing</p> }
-                <div class="listing-actions">
-                    <a class="button secondary" asp-action="Details" asp-route-id="@item.Id">View Details<span class="sr-only">: @item.Title</span></a>
-                    @if (!item.IsDemo && !User.IsInRole("Admin"))
-                    {
-                        @if (!item.IsAvailable) { <button type="button" disabled>Request</button> }
-                        else if (item.OwnerId?.ToString() != User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value)
-                        {
-                            <a class="button" href="@(User.Identity?.IsAuthenticated == true ? $"/items/{item.Id}#request-item" : "/account")">Request</a>
-                        }
-                    }
-                </div>
+        <section class="mb-4" aria-labelledby="campus-title">
+            <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2">
+                <h2 class="section-title" id="campus-title">What our campus has reused</h2>
+                <a class="small" href="/sustainability">Open the sustainability dashboard</a>
             </div>
-        </article>
+            <partial name="_ReuseStats" model="campus" />
+        </section>
     }
-</section>
-@if (!Model.UsedSemantic && pages > 1)
-{
-    <nav aria-label="Catalogue pages">
-        @if (page > 1)
+    <form method="get" action="/items" role="search" data-autosubmit>
+        <div class="row g-2">
+            <div class="col-12 col-xl-5">
+                <label for="search" class="visually-hidden">Search listings</label>
+                <input id="search" name="search" value="@filters.Search" class="form-control" placeholder="Search textbooks, calculators..." maxlength="300" />
+            </div>
+            <div class="col-12 col-sm-4 col-xl">
+                <label for="category" class="visually-hidden">Category</label>
+                <select id="category" name="category" class="form-select">
+                    <option value="">All categories</option>
+                    @foreach (var category in ListingCategories.All)
+                    {
+                        <option value="@category" selected="@(category == ListingCategories.Canonicalize(filters.Category))">@category</option>
+                    }
+                </select>
+            </div>
+            <div class="col-6 col-sm-4 col-xl">
+                <label for="condition" class="visually-hidden">Condition</label>
+                <select id="condition" name="condition" class="form-select">
+                    <option value="">Any condition</option>
+                    @foreach (var condition in ListingConditions.All)
+                    {
+                        <option value="@condition" selected="@(condition == ListingConditions.LabelFor(filters.Condition))">@condition</option>
+                    }
+                </select>
+            </div>
+            <div class="col-6 col-sm-4 col-xl">
+                <label for="sharingType" class="visually-hidden">Sharing type</label>
+                <select id="sharingType" name="sharingType" class="form-select">
+                    <option value="">All types</option>
+                    @foreach (var type in new[] { "Borrow", "Donate", "Exchange" })
+                    {
+                        <option value="@type" selected="@(type == filters.SharingType)">@type</option>
+                    }
+                </select>
+            </div>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2 mt-2 mb-3">
+            <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-search me-1" aria-hidden="true"></i>Search</button>
+            <button type="submit" name="semantic" value="true" class="btn btn-soft btn-sm"><i class="bi bi-stars me-1" aria-hidden="true"></i>Search similar items</button>
+            @if (filtered) { <a href="/items" class="small ms-1"><i class="bi bi-x-lg me-1" aria-hidden="true"></i>Clear filters</a> }
+            <span class="results-count ms-sm-auto">@Model.Total @(Model.Total == 1 ? "item" : "items") found</span>
+        </div>
+    </form>
+    @if (filters.Semantic && !Model.UsedSemantic && !string.IsNullOrWhiteSpace(filters.Search) && !(Model.NoSemanticMatches && Model.Total == 0))
+    {
+        <p class="alert alert-info small" role="status">
+            <i class="bi bi-info-circle me-1" aria-hidden="true"></i>@(Model.NoSemanticMatches ? "No similar items found. Showing keyword results." : "AI suggestions unavailable. Showing keyword results.")
+        </p>
+    }
+    else if (Model.UsedSemantic)
+    {
+        <p class="alert ai-panel ai-label small"><i class="bi bi-stars me-1" aria-hidden="true"></i>Similar items for "@filters.Search"</p>
+    }
+    @if (Model.Items.Count == 0)
+    {
+        <div class="ru-card empty-state">
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <p class="fs-5 fw-semibold text-body mb-1">No matching items found.</p>
+            @if (filtered)
+            {
+                <p class="mb-3">Try different keywords or remove some filters.</p>
+                <a href="/items" class="btn btn-outline-primary">Clear search</a>
+            }
+        </div>
+    }
+    <section class="row g-3" aria-label="Listings">
+        @foreach (var item in Model.Items)
         {
-            <a asp-action="Index" asp-route-page="@(page - 1)" asp-route-search="@filters.Search" asp-route-category="@filters.Category"
-               asp-route-condition="@filters.Condition" asp-route-sharingType="@filters.SharingType">Previous</a>
+            <div class="col-12 col-sm-6 col-xl-4 col-xxl-3"><partial name="_ItemCard" model="item" /></div>
         }
-        <span>Page @(page) of @pages</span>
-        @if (page < pages)
-        {
-            <a asp-action="Index" asp-route-page="@(page + 1)" asp-route-search="@filters.Search" asp-route-category="@filters.Category"
-               asp-route-condition="@filters.Condition" asp-route-sharingType="@filters.SharingType">Next</a>
-        }
-    </nav>
-}
+    </section>
+    @if (!Model.UsedSemantic && pages > 1)
+    {
+        <nav aria-label="Catalogue pages" class="mt-4">
+            <ul class="pagination justify-content-center">
+                @if (page > 1) { <li class="page-item"><a class="page-link" href="@PageUrl(page - 1)">Previous</a></li> }
+                <li class="page-item disabled"><span class="page-link">Page @(page) of @(pages)</span></li>
+                @if (page < pages) { <li class="page-item"><a class="page-link" href="@PageUrl(page + 1)">Next</a></li> }
+            </ul>
+        </nav>
+    }
+</div>

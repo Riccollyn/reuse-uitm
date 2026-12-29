@@ -1,0 +1,10 @@
+@model string
+<div class="photo-drop" data-photo-input>
+    <img src="@Model" alt="Selected photo preview" class="mb-2" hidden="@(Model is null)" />
+    <div class="text-muted-2" data-placeholder hidden="@(Model is not null)">
+        <i class="bi bi-camera fs-1 d-block" aria-hidden="true"></i>Take or choose a clear photo of the item
+    </div>
+    <input id="Photo" name="Photo" type="file" class="form-control mt-2" accept="image/jpeg,image/png,image/webp" required
+           data-max-bytes="@ListingPhotoStorage.MaximumBytes" aria-describedby="photoHelp" />
+</div>
+<div id="photoHelp" class="form-text">JPEG, PNG or WebP, up to 5 MB.</div>
